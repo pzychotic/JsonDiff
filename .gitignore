@@ -1,5 +1,7 @@
+.data/
 .vs/
 bin/
 obj/
 publish/
 *.user
+launchSettings.json
