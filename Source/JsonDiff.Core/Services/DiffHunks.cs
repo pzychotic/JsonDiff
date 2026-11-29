@@ -29,6 +29,14 @@ public static class DiffHunks
     }
 
     /// <summary>
+    /// The changes of <paramref name="result"/> that start within the inclusive rows <paramref name="startRow"/> to
+    /// <paramref name="endRow"/>, in row order. A change never spans two blocks or hunks, so for those it is all of
+    /// their changes.
+    /// </summary>
+    public static IReadOnlyList<DiffChange> ChangesIn(DiffResult result, int startRow, int endRow) =>
+        [.. result.Changes.Where(c => c.StartRow >= startRow && c.StartRow <= endRow)];
+
+    /// <summary>
     /// The blocks of <paramref name="result"/>, each widened by up to <paramref name="context"/> rows on both ends;
     /// blocks whose widened ranges touch or overlap share one hunk.
     /// </summary>

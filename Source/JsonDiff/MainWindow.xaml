@@ -192,12 +192,40 @@
             </ToolBar>
         </ToolBarTray>
 
-        <!-- Status bar with color legend -->
+        <!-- Status bar with color legend. The current change gets only the width the legend leaves, so a long one
+             is trimmed instead of pushing the legend out of view. -->
         <StatusBar DockPanel.Dock="Bottom">
-            <StatusBarItem>
+            <StatusBar.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                    </Grid>
+                </ItemsPanelTemplate>
+            </StatusBar.ItemsPanel>
+            <StatusBarItem Grid.Column="0">
                 <TextBlock Text="{Binding StatusText}" />
             </StatusBarItem>
-            <StatusBarItem HorizontalAlignment="Right">
+            <Separator Grid.Column="1">
+                <Separator.Style>
+                    <Style TargetType="Separator" BasedOn="{StaticResource {x:Static StatusBar.SeparatorStyleKey}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CurrentChangeText}" Value="">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Separator.Style>
+            </Separator>
+            <StatusBarItem Grid.Column="2">
+                <TextBlock Text="{Binding CurrentChangeText}" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding CurrentChangeText}" />
+            </StatusBarItem>
+            <StatusBarItem Grid.Column="3">
                 <StackPanel Orientation="Horizontal">
                     <Border Style="{StaticResource LegendSwatch}" Background="{DynamicResource UnmatchedBrush}" />
                     <TextBlock Text="Only on this side" />

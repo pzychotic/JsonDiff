@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using JsonDiff.Core.Models;
@@ -45,17 +47,36 @@ public sealed record CompareRequest(
     }
 }
 
-/// <summary>Settings for the commands' <c>--json</c> output.</summary>
+/// <summary>The commands' <c>--json</c> output.</summary>
 internal static class JsonOutput
 {
     /// <summary>
     /// Indented camelCase. The relaxed encoder keeps the JSON text in the output readable (no <c>"</c> for
     /// quotes); the output is never embedded in HTML.
     /// </summary>
-    public static readonly JsonSerializerOptions Options = new()
+    private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
+
+    /// <summary>
+    /// <paramref name="value"/> as JSON text in plain ASCII: every other character is escaped as <c>\uXXXX</c>, which
+    /// is valid wherever it occurs, since JSON allows such characters only inside strings. Whatever reads the output,
+    /// e.g. Windows PowerShell decoding it in the console's code page, it parses back to the same text.
+    /// </summary>
+    public static string Serialize<T>(T value)
+    {
+        var json = JsonSerializer.Serialize(value, Options);
+        var builder = new StringBuilder(json.Length);
+        foreach (var c in json)
+        {
+            if (c < 0x7F)
+                builder.Append(c);
+            else
+                builder.Append(CultureInfo.InvariantCulture, $"\\u{(int)c:x4}");
+        }
+        return builder.ToString();
+    }
 }

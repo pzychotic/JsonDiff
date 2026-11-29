@@ -20,11 +20,12 @@
         </Border>
 
         <Grid Background="{DynamicResource PaneBackgroundBrush}">
-            <!-- Content scrolling (CanContentScroll) keeps offsets in rows, identical for both panes. -->
+            <!-- Content scrolling (CanContentScroll) keeps offsets in rows, identical for both panes. Containers are not
+                 recycled: a DiffLine row's container reused for a FoldLine would bind its old template to the wrong type. -->
             <ItemsControl ItemsSource="{Binding Lines}"
                           FontFamily="Consolas" FontSize="13"
                           VirtualizingPanel.IsVirtualizing="True"
-                          VirtualizingPanel.VirtualizationMode="Recycling"
+                          VirtualizingPanel.VirtualizationMode="Standard"
                           ScrollViewer.CanContentScroll="True">
                 <b:Interaction.Behaviors>
                     <beh:TopRowBehavior TopRow="{Binding TopRow}" ViewportRows="{Binding ViewportRows, Mode=OneWayToSource}" />

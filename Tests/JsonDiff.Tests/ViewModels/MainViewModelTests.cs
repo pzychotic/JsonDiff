@@ -588,6 +588,53 @@ public class MainViewModelTests
     }
 
     [Test]
+    public void NextDifference_DescribesTheChangeInTheStatusBar()
+    {
+        var vm = CreateWithTwoDifferences();
+        Assert.That(vm.CurrentChangeText, Is.Empty);
+
+        vm.NextDifferenceCommand.Execute(null);
+        var first = vm.CurrentChangeText;
+        vm.NextDifferenceCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first, Is.EqualTo("$.m05 changed: 0 → 1"));
+            Assert.That(vm.CurrentChangeText, Is.EqualTo("$.m20 changed: 0 → 1"));
+        });
+    }
+
+    [Test]
+    public void NextDifference_BlockWithSeveralChanges_CountsTheRest()
+    {
+        _loader.Files["a.json"] = Members(30);
+        _loader.Files["b.json"] = Members(30, 5, 6, 7);
+        var vm = Create();
+        vm.LoadFiles(["a.json", "b.json"]);
+
+        vm.NextDifferenceCommand.Execute(null);
+
+        Assert.That(vm.CurrentChangeText, Is.EqualTo("$.m05 changed: 0 → 1 (+2 more)"));
+    }
+
+    [Test]
+    public void CurrentChange_StaysWhenScrollingAndClearsWhenTheDiffIsRecomputed()
+    {
+        var vm = CreateWithTwoDifferences();
+        vm.NextDifferenceCommand.Execute(null);
+
+        vm.Left.TopRow = 0;
+        var afterScrolling = vm.CurrentChangeText;
+        vm.CompareNumbers = !vm.CompareNumbers;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterScrolling, Is.EqualTo("$.m05 changed: 0 → 1"));
+            Assert.That(vm.CurrentChangeText, Is.Empty);
+        });
+    }
+
+    [Test]
     public void PreviousDifference_GoesBackToTheEarlierDifference()
     {
         var vm = CreateWithTwoDifferences();

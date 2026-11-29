@@ -172,7 +172,110 @@ public class CliAppTests
         var (_, output, _) = Run("diff", Sample("package-left.json"), Sample("package-right.json"), "--no-rules");
 
         var headers = output.ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("@@")).ToList();
-        Assert.That(headers, Is.Not.Empty.And.All.Match(@"^@@ -\d+,\d+ \+\d+,\d+ @@ source -(\d+\.\.\d+|-) \+(\d+\.\.\d+|-)$"));
+        Assert.That(headers,
+            Is.Not.Empty.And.All.Match(@"^@@ -\d+,\d+ \+\d+,\d+ @@ source -(\d+\.\.\d+|-) \+(\d+\.\.\d+|-)( \$.+)?$"));
+    }
+
+    [Test]
+    public void Diff_Unified_HeadersNameTheCommonPathOfTheirChanges()
+    {
+        var (_, output, _) = Run("diff", Sample("package-left.json"), Sample("package-right.json"), "--no-rules", "-U", "0");
+
+        var headers = output.ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("@@")).ToList();
+        Assert.Multiple(() =>
+        {
+            // "id" and "name" of the third item change together, so their hunk names the item.
+            Assert.That(headers, Has.One.EndsWith(" $.items[2]"));
+            Assert.That(headers, Has.One.EndsWith(" $.settings.theme"));
+            // A hunk with changes in different top-level members has no common path beyond the root.
+            Assert.That(headers, Has.None.EndsWith(" $"));
+        });
+    }
+
+    [Test]
+    public void Diff_Changes_PrintsOneLinePerChangeWithSourceLines()
+    {
+        var (exitCode, output, error) =
+            Run("diff", Sample("package-left.json"), Sample("package-right.json"), "--no-rules", "--changes");
+        var (_, stats, _) = Run("stats", Sample("package-left.json"), Sample("package-right.json"), "--no-rules", "--json");
+
+        var lines = output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ExitCodes.Different));
+            Assert.That(error, Is.Empty);
+            Assert.That(lines, Has.Length.EqualTo(JsonNode.Parse(stats)!["total"]!.GetValue<int>()));
+            Assert.That(lines, Does.Contain("$.version changed: \"1.0.0\" → \"1.1.0\"  (source -3 +2)"));
+            Assert.That(lines, Does.Contain("$.license added: \"MIT\"  (source -- +18)"));
+            Assert.That(lines, Does.Contain("$.legacy removed: \"remove me\"  (source -18 +-)"));
+        });
+    }
+
+    [Test]
+    public void Diff_Json_IsPlainAsciiThatParsesBackToTheText()
+    {
+        var (_, output, _) = Run("diff", Sample("package-left.json"), Sample("package-right.json"), "--no-rules", "--json");
+
+        var messages = JsonNode.Parse(output)!["hunks"]!.AsArray()
+            .SelectMany(h => h!["changes"]!.AsArray()).Select(c => c!["message"]!.GetValue<string>());
+        Assert.Multiple(() =>
+        {
+            Assert.That(output.All(c => c < 0x7F), Is.True);
+            Assert.That(output, Does.Contain("\\" + "u2192"));
+            Assert.That(messages, Does.Contain("$.version changed: \"1.0.0\" → \"1.1.0\""));
+        });
+    }
+
+    [Test]
+    public void Diff_ChangesAndJson_IsAnError()
+    {
+        var (exitCode, output, error) =
+            Run("diff", Sample("package-left.json"), Sample("package-right.json"), "--changes", "--json");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ExitCodes.Error));
+            Assert.That(output, Is.Empty);
+            Assert.That(error, Does.Contain("--changes"));
+        });
+    }
+
+    [Test]
+    public void Diff_Json_HunksCarryTheirChanges()
+    {
+        var (_, output, _) = Run("diff", Sample("package-left.json"), Sample("package-right.json"), "--no-rules", "--json");
+
+        var diff = JsonNode.Parse(output)!;
+        var hunks = diff["hunks"]!.AsArray();
+        var changes = hunks.SelectMany(h => h!["changes"]!.AsArray()).ToList();
+        var version = changes.Single(c => c!["path"]!.GetValue<string>() == "$.version")!;
+        var license = changes.Single(c => c!["path"]!.GetValue<string>() == "$.license")!;
+        var timeout = changes.Single(c => c!["path"]!.GetValue<string>() == "$.timeout")!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(changes, Has.Count.EqualTo(diff["summary"]!["total"]!.GetValue<int>()));
+            Assert.That(version["kind"]!.GetValue<string>(), Is.EqualTo("modified"));
+            Assert.That(version["left"]!.GetValue<string>(), Is.EqualTo("1.0.0"));
+            Assert.That(version["right"]!.GetValue<string>(), Is.EqualTo("1.1.0"));
+            Assert.That(version["message"]!.GetValue<string>(), Is.EqualTo("$.version changed: \"1.0.0\" → \"1.1.0\""));
+            Assert.That(version["segments"]!["left"]!.ToJsonString(), Is.EqualTo("""[{"property":"version"}]"""));
+            Assert.That(license["kind"]!.GetValue<string>(), Is.EqualTo("rightOnly"));
+            Assert.That(license.AsObject().ContainsKey("left"), Is.False);
+            Assert.That(license["leftPath"], Is.Null);
+            Assert.That(timeout["right"]!.ToJsonString(), Is.EqualTo("""{"kind":"object","count":2}"""));
+            foreach (var hunk in hunks)
+            {
+                var rows = hunk!["rows"]!.AsArray();
+                foreach (var change in hunk["changes"]!.AsArray())
+                {
+                    var (first, last) = (change!["rows"]!["first"]!.GetValue<int>(), change["rows"]!["last"]!.GetValue<int>());
+                    Assert.That(first, Is.InRange(0, last));
+                    Assert.That(last, Is.LessThan(rows.Count));
+                    Assert.That(rows[first]!["left"]?["kind"]?.GetValue<string>() ?? rows[first]!["right"]!["kind"]!.GetValue<string>(),
+                        Is.Not.EqualTo("unchanged"));
+                }
+            }
+        });
     }
 
     [Test]

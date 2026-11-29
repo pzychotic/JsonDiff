@@ -57,6 +57,6 @@ public static class StatsCommand
             summary.RightOnly,
             summary.Total,
         };
-        output.WriteLine(JsonSerializer.Serialize(stats, JsonOutput.Options));
+        output.WriteLine(JsonOutput.Serialize(stats));
     }
 }
