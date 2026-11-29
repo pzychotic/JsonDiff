@@ -25,6 +25,14 @@ public sealed record JsonDiffOptions(bool SortKeys = true)
     public IReadOnlyList<IgnoreRule> IgnoreRules { get; init; } = [];
 
     /// <summary>
+    /// Array elements to leave out of the comparison. They are aligned as usual and still shown, as
+    /// <see cref="DiffLineKind.Ignored"/>, but never count as a difference; a pair is ignored when either element is.
+    /// Content alignment never pairs an ignored element with one that is not, and the arrays holding them align by
+    /// content as if they were not there.
+    /// </summary>
+    public IReadOnlyList<IgnoreElementRule> IgnoreElementRules { get; init; } = [];
+
+    /// <summary>
     /// Compare JSON numbers and strings that parse as numbers (invariant culture, e.g. <c>"-1.5e3"</c>) by value, so
     /// <c>"0"</c>, <c>"0.0"</c> and <c>0</c> are equal. Values within <see cref="NumberTolerance"/> of each other are
     /// shown as <see cref="DiffLineKind.Unchanged"/>, with their original text.
@@ -35,4 +43,6 @@ public sealed record JsonDiffOptions(bool SortKeys = true)
     public decimal NumberTolerance { get; init; } = 0.0005m;
 
     internal bool IsIgnored(JsonObject obj, string key) => IgnoreRules.Any(rule => rule.Ignores(obj, key));
+
+    internal bool IsIgnoredElement(JsonNode? element) => IgnoreElementRules.Any(rule => rule.Ignores(element));
 }

@@ -700,6 +700,119 @@ public class JsonDifferTests
         });
     }
 
+    // --- Ignored array elements ---------------------------------------------
+
+    private static IgnoreElementRule IgnoreWhen(string path, string value) =>
+        new([new KeyCondition(JsonKeyPath.Parse(path), [JsonValue.Create(value)])]);
+
+    private static readonly IgnoreElementRule Skipped =
+        new([new KeyCondition(JsonKeyPath.Parse("skip"), [JsonValue.Create(true)])]);
+
+    private static readonly JsonDiffOptions SkippingByContent = new() { IgnoreElementRules = [Skipped] };
+
+    [Test]
+    public void Diff_IgnoredKeyedElementOnOneSide_IsIgnoredWithGapsAndNotCounted()
+    {
+        var result = JsonDiffer.Diff(
+            JsonNode.Parse("""[{"Type":"Big","Data":[1,2]},{"Type":"Small"}]"""),
+            JsonNode.Parse("""[{"Type":"Small"}]"""),
+            Keyed() with { IgnoreElementRules = [IgnoreWhen("Type", "Big")] });
+
+        Assert.Multiple(() =>
+        {
+            var big = Enumerable.Range(1, 7).ToArray(); // "{" through "},", sorted before Small
+            Assert.That(big.Select(i => result.Left[i].Kind), Is.All.EqualTo(DiffLineKind.Ignored));
+            Assert.That(big.Select(i => result.Right[i].Kind), Is.All.EqualTo(DiffLineKind.Gap));
+            Assert.That(result.Left[1].Text, Is.EqualTo("  {"));
+            Assert.That(result.Left[7].Text, Is.EqualTo("  },"));
+            Assert.That(result.Summary.IsIdentical, Is.True);
+            Assert.That(result.Changes, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Diff_KeyedPairWithOnlyOneSideIgnored_IsIgnoredOnBothSides()
+    {
+        var result = JsonDiffer.Diff(
+            JsonNode.Parse("""[{"Type":"A","State":"Draft","v":1}]"""),
+            JsonNode.Parse("""[{"Type":"A","State":"Final","v":2}]"""),
+            Keyed() with { IgnoreElementRules = [IgnoreWhen("State", "Draft")] });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Kinds(result.Left).Skip(1).SkipLast(1), Is.All.EqualTo(DiffLineKind.Ignored));
+            Assert.That(Kinds(result.Right).Skip(1).SkipLast(1), Is.All.EqualTo(DiffLineKind.Ignored));
+            Assert.That(result.Summary.IsIdentical, Is.True);
+        });
+    }
+
+    [Test]
+    public void AlignArrays_IgnoredElementInGap_IsNotPairedWithAnotherElement()
+    {
+        var left = JsonNode.Parse("""[{"skip":true,"v":0},{"v":1}]""")!.AsArray();
+        var right = JsonNode.Parse("""[{"v":2}]""")!.AsArray();
+
+        Assert.That(JsonDiffer.AlignArrays(left, right, SkippingByContent), Is.EqualTo(new[] { (0, -1), (1, 0) }));
+    }
+
+    [Test]
+    public void Diff_IgnoredElementInGap_LeavesTheOtherElementsPairedAndCounted()
+    {
+        var result = JsonDiffer.Diff(
+            JsonNode.Parse("""[{"skip":true,"v":0},{"v":1}]"""), JsonNode.Parse("""[{"v":2}]"""), SkippingByContent);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Summary, Is.EqualTo(new DiffSummary(1, 0, 0, 0)));
+            Assert.That(result.Left.Where(l => l.Text.Contains("\"skip\"")).Select(l => l.Kind),
+                Is.EqualTo(new[] { DiffLineKind.Ignored }));
+        });
+    }
+
+    [Test]
+    public void AlignArrays_IgnoredElements_MatchEachOtherByContent()
+    {
+        var left = JsonNode.Parse("""[{"skip":true,"a":1},{"v":1}]""")!.AsArray();
+        var right = JsonNode.Parse("""[{"v":0},{"skip":true,"a":2},{"v":1}]""")!.AsArray();
+
+        Assert.That(JsonDiffer.AlignArrays(left, right, SkippingByContent),
+            Is.EqualTo(new[] { (-1, 0), (0, 1), (1, 2) }));
+    }
+
+    [Test]
+    public void AlignArrays_ElementsDifferingOnlyInIgnoredElements_MatchByContent()
+    {
+        var left = JsonNode.Parse("""[{"v":0},{"list":[{"skip":true},1]}]""")!.AsArray();
+        var right = JsonNode.Parse("""[{"list":[1]}]""")!.AsArray();
+
+        Assert.That(JsonDiffer.AlignArrays(left, right, SkippingByContent), Is.EqualTo(new[] { (0, -1), (1, 0) }));
+    }
+
+    [Test]
+    public void Diff_IgnoredElement_AppliesAtAnyDepthButNotToObjectMembers()
+    {
+        var result = JsonDiffer.Diff(
+            JsonNode.Parse("""{"o":{"skip":true},"list":[[{"skip":true}]]}"""),
+            JsonNode.Parse("""{"o":{},"list":[[]]}"""),
+            SkippingByContent);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Summary, Is.EqualTo(new DiffSummary(0, 0, 1, 0))); // only "o"."skip"
+            Assert.That(result.Left.Where(l => l.Text.Contains("\"skip\"")).Select(l => l.Kind),
+                Is.EqualTo(new[] { DiffLineKind.Ignored, DiffLineKind.Unmatched })); // sorted: list, o
+        });
+    }
+
+    [Test]
+    public void Diff_IgnoreElementRuleWithoutConditions_IgnoresNothing()
+    {
+        var result = JsonDiffer.Diff(JsonNode.Parse("[1,{}]"), JsonNode.Parse("[]"),
+            new JsonDiffOptions { IgnoreElementRules = [new IgnoreElementRule([])] });
+
+        Assert.That(result.Summary, Is.EqualTo(new DiffSummary(0, 0, 2, 0)));
+    }
+
     // --- Number comparison --------------------------------------------------
 
     private static DiffResult DiffNumbers(string left, string right, decimal tolerance = 0.0005m, bool compare = true) =>

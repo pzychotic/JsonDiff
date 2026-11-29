@@ -322,7 +322,7 @@ public class MainViewModelTests
 
     // --- Match rules --------------------------------------------------------
 
-    private static readonly MatchRules ByName = new([new([JsonKeyPath.Parse("Name")], [])], []);
+    private static readonly MatchRules ByName = new([new([JsonKeyPath.Parse("Name")], [])], [], []);
 
     private void LoadSwappedArrays(MainViewModel vm)
     {
@@ -351,7 +351,7 @@ public class MainViewModelTests
         vm.LoadFiles(["a.json", "b.json"]);
         Assert.That(vm.Summary!.IsIdentical, Is.False);
 
-        _rules.Rules = new MatchRules([], [new IgnoreRule(["y"], [])]);
+        _rules.Rules = new MatchRules([], [new IgnoreRule(["y"], [])], []);
         vm.LoadMatchRules();
 
         Assert.Multiple(() =>

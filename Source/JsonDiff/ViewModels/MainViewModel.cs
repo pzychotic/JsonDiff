@@ -360,6 +360,7 @@ public partial class MainViewModel : ObservableObject
         {
             ArrayKeyRules = _matchRules.ArrayKeys,
             IgnoreRules = _matchRules.IgnoreKeys,
+            IgnoreElementRules = _matchRules.IgnoreElements,
             CompareNumbers = CompareNumbers,
             NumberTolerance = _tolerance,
         };

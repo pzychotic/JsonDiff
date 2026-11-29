@@ -93,12 +93,18 @@ only contain the example, so extracting a new version never overwrites your rule
     "Timestamp",
     // With "When", only in objects where all conditions hold.
     { "When": { "Type": "Sensor" }, "Keys": ["Revision"] }
+  ],
+  "IgnoreElements": [
+    // Whole objects inside arrays, at any depth, for which all conditions hold.
+    { "When": { "Type": "Scratch" } }
   ]
 }
 ```
 
-Ignored members are still shown, dimmed, but never count as a difference, and array elements that differ only in
-ignored members are aligned as equal.
+Ignored members and elements are still shown, dimmed, but never count as a difference, and array elements that
+differ only in ignored members or elements are aligned as equal. An ignored element keeps its place: it is paired by
+its key as usual, and the pair is ignored when either side is ignored; otherwise it is only ever aligned with another
+ignored element.
 
 The first rule that applies to an object wins. Paths are property names separated by dots; `[field=value]` after an
 array property selects the element whose `field` is the string `value`.

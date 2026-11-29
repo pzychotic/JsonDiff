@@ -11,11 +11,12 @@ namespace JsonDiff.Core.Services;
 /// <code>
 /// {
 ///   "ArrayKeys": [ { "When": { "Type": ["A", "B"] }, "Key": ["Type", "Fields[Name=Id].Value"] } ],
-///   "IgnoreKeys": [ "Timestamp", { "When": { "Type": "A" }, "Keys": ["Revision"] } ]
+///   "IgnoreKeys": [ "Timestamp", { "When": { "Type": "A" }, "Keys": ["Revision"] } ],
+///   "IgnoreElements": [ { "When": { "Type": "Scratch" } } ]
 /// }
 /// </code>
 /// A condition's value is a JSON value, or an array of alternatives; paths use the <see cref="JsonKeyPath"/> syntax.
-/// An ignore rule given as a string ignores that property name everywhere.
+/// An ignore rule given as a string ignores that property name everywhere; an element ignore rule needs conditions.
 /// </summary>
 /// <param name="candidatePaths">The files to read the rules from, in order of precedence.</param>
 /// <param name="templatePath">The example <see cref="GetOrCreateFile"/> copies when no candidate exists.</param>
@@ -30,7 +31,7 @@ public sealed class MatchRulesFileLoader(IReadOnlyList<string> candidatePaths, s
     /// </summary>
     public const string TemplateFileName = "MatchRules.example.json";
 
-    private const string EmptyRules = "{\n  \"ArrayKeys\": [],\n  \"IgnoreKeys\": []\n}\n";
+    private const string EmptyRules = "{\n  \"ArrayKeys\": [],\n  \"IgnoreKeys\": [],\n  \"IgnoreElements\": []\n}\n";
 
     /// <summary>The user's file in the roaming profile overrides one placed next to the executable.</summary>
     public MatchRulesFileLoader()
@@ -76,13 +77,15 @@ public sealed class MatchRulesFileLoader(IReadOnlyList<string> candidatePaths, s
         if (JsonNode.Parse(json, documentOptions: JsonFileLoader.DocumentOptions) is not JsonObject root)
             throw new JsonException("The match rules must be a JSON object.");
         // Catch typos, which would otherwise silently drop a whole section.
-        if (root.Select(p => p.Key).FirstOrDefault(name => name is not ("ArrayKeys" or "IgnoreKeys")) is { } unknown)
-            throw new JsonException(
-                $"The match rules have an unknown property \"{unknown}\"; expected \"ArrayKeys\" and \"IgnoreKeys\".");
+        if (root.Select(p => p.Key).FirstOrDefault(name => name is not ("ArrayKeys" or "IgnoreKeys" or "IgnoreElements"))
+            is { } unknown)
+            throw new JsonException($"The match rules have an unknown property \"{unknown}\"; expected \"ArrayKeys\", " +
+                "\"IgnoreKeys\" and \"IgnoreElements\".");
 
         return new MatchRules(
             ParseRules(root, "ArrayKeys", ParseArrayKeyRule),
-            ParseRules(root, "IgnoreKeys", ParseIgnoreRule));
+            ParseRules(root, "IgnoreKeys", ParseIgnoreRule),
+            ParseRules(root, "IgnoreElements", ParseIgnoreElementRule));
     }
 
     private static List<T> ParseRules<T>(JsonObject root, string name, Func<JsonNode?, int, T> parseRule) =>
@@ -118,15 +121,30 @@ public sealed class MatchRulesFileLoader(IReadOnlyList<string> candidatePaths, s
         return new IgnoreRule([.. keys.Select(k => k!.GetValue<string>())], ParseConditions(rule, where));
     }
 
-    /// <summary>The rule as an object that has no properties besides "When" and <paramref name="keyProperty"/>.</summary>
-    private static JsonObject RuleObject(JsonNode? node, string where, string keyProperty)
+    private static IgnoreElementRule ParseIgnoreElementRule(JsonNode? node, int index)
+    {
+        var where = $"IgnoreElements[{index}]";
+        var rule = RuleObject(node, where, keyProperty: null);
+
+        // Without conditions the rule would ignore every element of every array.
+        if (rule["When"] is not JsonObject { Count: > 0 })
+            throw new JsonException($"{where}.When must be a non-empty object of path/value conditions.");
+
+        return new IgnoreElementRule(ParseConditions(rule, where));
+    }
+
+    /// <summary>
+    /// The rule as an object that has no properties besides "When" and <paramref name="keyProperty"/>, if any.
+    /// </summary>
+    private static JsonObject RuleObject(JsonNode? node, string where, string? keyProperty)
     {
         if (node is not JsonObject rule)
             throw new JsonException($"{where} must be an object.");
         // Catch typos, which would otherwise silently drop a condition or key.
         if (rule.Select(p => p.Key).FirstOrDefault(name => name != "When" && name != keyProperty) is { } unknown)
-            throw new JsonException(
-                $"{where} has an unknown property \"{unknown}\"; expected \"When\" and \"{keyProperty}\".");
+            throw new JsonException(keyProperty is null
+                ? $"{where} has an unknown property \"{unknown}\"; expected \"When\"."
+                : $"{where} has an unknown property \"{unknown}\"; expected \"When\" and \"{keyProperty}\".");
         return rule;
     }
 

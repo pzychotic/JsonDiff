@@ -21,6 +21,7 @@ public sealed record CompareRequest(
         {
             ArrayKeyRules = rules.ArrayKeys,
             IgnoreRules = rules.IgnoreKeys,
+            IgnoreElementRules = rules.IgnoreElements,
             CompareNumbers = CompareNumbers,
             NumberTolerance = Tolerance,
         };
