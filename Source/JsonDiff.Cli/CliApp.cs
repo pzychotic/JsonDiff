@@ -70,7 +70,7 @@ public static class CliApp
         });
         var json = new Option<bool>("--json")
         {
-            Description = "Write the hunks as JSON, with the kind and line number of each line on both sides.",
+            Description = "Write the hunks as JSON, with each line's kind and line numbers and the hunk's changes.",
         };
 
         var changes = new Option<bool>("--changes")
