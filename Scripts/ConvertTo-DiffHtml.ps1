@@ -4,7 +4,9 @@
 
 .DESCRIPTION
     The page shows the files and the difference counts at the top, then every hunk as a collapsible section with the
-    left and right lines side by side. It has no external dependencies and works offline.
+    left and right lines side by side. Each change is described above its lines, e.g.
+    '$.version changed: "1.0.0" -> "1.1.0"', and a collapsed section shows its first change. It has no external
+    dependencies and works offline.
 
     Lines are numbered as in the source files by default, so a difference can be found in the files as written; a
     button switches to the numbers of the pretty-printed files, as the GUI shows them by default.
@@ -189,7 +191,8 @@ details[open] > summary { border-bottom: 1px solid var(--border); }
 table { border-collapse: collapse; width: 100%; table-layout: fixed;
   font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 td { padding: 0 8px; vertical-align: top; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
-td.no { width: 56px; text-align: right; color: var(--muted); user-select: none; border-right: 1px solid var(--border); }
+col.no { width: 56px; }
+td.no { text-align: right; color: var(--muted); user-select: none; border-right: 1px solid var(--border); }
 td.split { border-left: 1px solid var(--border); }
 td.modified { background: var(--mod-bg); }
 td.typeChanged { background: var(--type-bg); }
@@ -197,7 +200,10 @@ td.unmatched.l { background: var(--left-bg); }
 td.unmatched.r { background: var(--right-bg); }
 td.ignored { color: var(--ign-fg); font-style: italic; }
 td.gap { background: var(--gap); }
-@media (max-width: 700px) { td.no { width: 40px; } }
+tr.change td { color: var(--muted); background: var(--panel); padding: 2px 8px; font-family: system-ui, -apple-system,
+  "Segoe UI", sans-serif; border-top: 1px solid var(--border); white-space: normal; word-break: break-word; }
+tr.change + tr.change td { border-top: none; }
+@media (max-width: 700px) { col.no { width: 40px; } }
 /* Source line numbers by default; display line numbers once the button chose them. */
 .dl { display: none; }
 :root[data-lines="display"] .dl { display: inline; }
@@ -240,10 +246,24 @@ td.gap { background: var(--gap); }
     }
 
     foreach ($hunk in $hunks) {
-        # Count the differing lines in this hunk by kind, and take the first one as a preview.
+        # Count the changes in this hunk by kind, and preview the first one's description. Input from an older
+        # jsondiff-cli has no changes: count the differing lines instead, and preview the first one's text.
         $counts = [ordered]@{ modified = 0; typeChanged = 0; leftOnly = 0; rightOnly = 0 }
         $preview = $null
-        foreach ($row in $hunk.rows) {
+        $changes = @($hunk.changes | Where-Object { $null -ne $_ })
+        # The changes by the hunk row they start at, each shown as a label row above it.
+        $labelsAt = @{}
+        foreach ($change in $changes) {
+            $counts[$change.kind]++
+            $first = [int] $change.rows.first
+            if (-not $labelsAt.ContainsKey($first)) { $labelsAt[$first] = @() }
+            $labelsAt[$first] += $change.message
+        }
+        if ($changes.Count -gt 0) {
+            $preview = $changes[0].message
+            if ($changes.Count -gt 1) { $preview += " (+$($changes.Count - 1) more)" }
+        }
+        foreach ($row in $(if ($changes.Count -eq 0) { $hunk.rows } else { @() })) {
             $l = $row.left; $r = $row.right
             if ($null -ne $l -and $l.kind -eq 'modified') { $counts.modified++ }
             elseif ($null -ne $l -and $l.kind -eq 'typeChanged') { $counts.typeChanged++ }
@@ -269,9 +289,16 @@ td.gap { background: var(--gap); }
         [void] $sb.Append("<details open>`n<summary><span class=`"range`">$range</span>")
         [void] $sb.Append("<span class=`"preview`">$(Encode $preview)</span>")
         [void] $sb.Append("<span class=`"badges`">$($badges -join '')</span></summary>`n")
-        [void] $sb.Append("<div class=`"scroll`"><table>`n")
+        [void] $sb.Append("<div class=`"scroll`"><table><colgroup><col class=`"no`"><col><col class=`"no`"><col></colgroup>`n")
 
+        $rowIndex = 0
         foreach ($row in $hunk.rows) {
+            if ($labelsAt.ContainsKey($rowIndex)) {
+                foreach ($message in $labelsAt[$rowIndex]) {
+                    [void] $sb.Append("<tr class=`"change`"><td colspan=`"4`">$(Encode $message)</td></tr>`n")
+                }
+            }
+            $rowIndex++
             [void] $sb.Append('<tr>')
             foreach ($pair in @(@($row.left, 'l'), @($row.right, 'r'))) {
                 $line = $pair[0]; $side = $pair[1]
