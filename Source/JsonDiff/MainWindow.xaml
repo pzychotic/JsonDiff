@@ -63,12 +63,13 @@
                 <MenuItem Header="Compare _Numbers" IsCheckable="True" IsChecked="{Binding CompareNumbers}" />
                 <MenuItem Header="S_wap Sides" Command="{Binding SwapCommand}" />
                 <Separator />
-                <MenuItem Header="Show _Changes Only" IsCheckable="True" IsChecked="{Binding ShowChangesOnly}" />
-                <MenuItem Header="Show _Overview" IsCheckable="True" IsChecked="{Binding ShowOverview}" />
-                <MenuItem Header="Show Source _Line Numbers" IsCheckable="True" IsChecked="{Binding ShowSourceLines}" />
                 <MenuItem Header="Ne_xt Difference" Command="{Binding NextDifferenceCommand}" InputGestureText="F8" />
                 <MenuItem Header="_Previous Difference" Command="{Binding PreviousDifferenceCommand}"
                           InputGestureText="Shift+F8" />
+                <Separator />
+                <MenuItem Header="Show _Changes Only" IsCheckable="True" IsChecked="{Binding ShowChangesOnly}" />
+                <MenuItem Header="Show _Overview" IsCheckable="True" IsChecked="{Binding ShowOverview}" />
+                <MenuItem Header="Show Source _Line Numbers" IsCheckable="True" IsChecked="{Binding ShowSourceLines}" />
                 <Separator />
                 <MenuItem Header="_Theme">
                     <MenuItem Header="_System" Command="{Binding SetThemeCommand}"
