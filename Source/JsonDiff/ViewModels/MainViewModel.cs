@@ -21,9 +21,11 @@ public partial class MainViewModel : ObservableObject
     private MatchRules _matchRules = MatchRules.Empty;
 
     public MainViewModel(IDialogService dialogs, IJsonFileLoader loader, IMatchRulesLoader rulesLoader,
-        IThemeService themes)
+        IThemeService themes, IExternalEditorService editor)
     {
         _dialogs = dialogs;
+        Left = new("Left", editor, dialogs);
+        Right = new("Right", editor, dialogs);
         _loader = loader;
         _rulesLoader = rulesLoader;
         _themes = themes;
@@ -36,9 +38,9 @@ public partial class MainViewModel : ObservableObject
         Refresh();
     }
 
-    public FilePaneViewModel Left { get; } = new("Left");
+    public FilePaneViewModel Left { get; }
 
-    public FilePaneViewModel Right { get; } = new("Right");
+    public FilePaneViewModel Right { get; }
 
     [ObservableProperty]
     public partial bool SortKeys { get; set; }

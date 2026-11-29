@@ -12,11 +12,13 @@ public class MainViewModelTests
     private FakeJsonFileLoader _loader = null!;
     private FakeMatchRulesLoader _rules = null!;
     private FakeThemeService _themes = null!;
+    private FakeExternalEditorService _editor = null!;
 
     [SetUp]
     public void SetUp()
     {
         _dialogs = new FakeDialogService();
+        _editor = new FakeExternalEditorService();
         _loader = new FakeJsonFileLoader();
         _rules = new FakeMatchRulesLoader();
         _themes = new FakeThemeService();
@@ -25,7 +27,7 @@ public class MainViewModelTests
         _loader.Files["c.json"] = """{"y":2,"x":1}""";
     }
 
-    private MainViewModel Create() => new(_dialogs, _loader, _rules, _themes);
+    private MainViewModel Create() => new(_dialogs, _loader, _rules, _themes, _editor);
 
     private static DiffLine[] Lines(FilePaneViewModel pane) => [.. pane.Lines.Cast<DiffLine>()];
 
@@ -438,6 +440,61 @@ public class MainViewModelTests
             Assert.That(Lines(vm.Left).Select(l => l.SourceLine), Is.EqualTo(new int?[] { 1, 3, 2, 4 }));
             Assert.That(Lines(vm.Left).Select(l => l.DisplayLine), Is.EqualTo(new int?[] { 1, 2, 3, 4 }));
         });
+    }
+
+    // --- Open in editor -----------------------------------------------------
+
+    [Test]
+    public void OpenInEditor_WithoutAFile_IsDisabled()
+    {
+        var vm = Create();
+
+        Assert.That(vm.Left.OpenInEditorCommand.CanExecute(null), Is.False);
+    }
+
+    [Test]
+    public void OpenInEditor_OpensTheFileAtTheRowsSourceLine()
+    {
+        _loader.Files["a.json"] = "{\n  \"y\": 2,\n  \"x\": 1\n}";
+        var vm = Create();
+        vm.LoadFiles(["a.json", "b.json"]);
+
+        // Row 1 is x, from source line 3.
+        vm.Left.OpenInEditorCommand.Execute(vm.Left.Lines[1]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Left.OpenInEditorCommand.CanExecute(null), Is.True);
+            Assert.That(_editor.Opened, Is.EqualTo(new[] { ("a.json", (int?)3) }));
+            Assert.That(vm.Left.OpenInEditorHeader(vm.Left.Lines[1]), Is.EqualTo("Open in Fake Editor (line 3)"));
+        });
+    }
+
+    [Test]
+    public void OpenInEditor_RowWithoutALine_OpensTheFileWithoutOne()
+    {
+        var vm = Create();
+        vm.LoadFiles(["a.json", "b.json"]);
+
+        vm.Left.OpenInEditorCommand.Execute(new object());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_editor.Opened, Is.EqualTo(new[] { ("a.json", (int?)null) }));
+            Assert.That(vm.Left.OpenInEditorHeader(new object()), Is.EqualTo("Open in Fake Editor"));
+        });
+    }
+
+    [Test]
+    public void OpenInEditor_EditorCannotStart_ShowsAnError()
+    {
+        _editor.Error = "not installed";
+        var vm = Create();
+        vm.LoadFiles(["a.json", "b.json"]);
+
+        vm.Left.OpenInEditorCommand.Execute(vm.Left.Lines[0]);
+
+        Assert.That(_dialogs.Errors, Has.One.Contains("Could not open Fake Editor").And.Contains("not installed"));
     }
 
     [Test]

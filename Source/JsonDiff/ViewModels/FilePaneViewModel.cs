@@ -1,18 +1,23 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using System.ComponentModel;
 using System.IO;
 using JsonDiff.Core.Models;
 using JsonDiff.Models;
+using JsonDiff.Services;
 
 namespace JsonDiff.ViewModels;
 
 /// <summary>One side of the comparison: the loaded file, its parsed document and the lines to display.</summary>
-public partial class FilePaneViewModel(string side) : ObservableObject
+public partial class FilePaneViewModel(string side, IExternalEditorService editor, IDialogService dialogs)
+    : ObservableObject
 {
     /// <summary>"Left" or "Right", for headers and dialog titles.</summary>
     public string Side { get; } = side;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FileName), nameof(HasDocument))]
+    [NotifyCanExecuteChangedFor(nameof(OpenInEditorCommand))]
     public partial string? FilePath { get; private set; }
 
     public string FileName => FilePath is null ? $"{Side}: no file" : Path.GetFileName(FilePath);
@@ -56,5 +61,24 @@ public partial class FilePaneViewModel(string side) : ObservableObject
     {
         Document = null;
         FilePath = null;
+    }
+
+    /// <summary>The menu text for opening the file at <paramref name="row"/>, e.g. "Open in VS Code (line 42)".</summary>
+    public string OpenInEditorHeader(object? row) => EditorLines.Find(Lines, row) is int line
+        ? $"Open in {editor.Name} (line {line})"
+        : $"Open in {editor.Name}";
+
+    /// <summary>Opens the file in the external editor at the source line of <paramref name="row"/>, one of <see cref="Lines"/>.</summary>
+    [RelayCommand(CanExecute = nameof(HasDocument))]
+    private void OpenInEditor(object? row)
+    {
+        try
+        {
+            editor.Open(FilePath!, EditorLines.Find(Lines, row));
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            dialogs.ShowError($"Could not open {editor.Name}:\n\n{ex.Message}");
+        }
     }
 }
