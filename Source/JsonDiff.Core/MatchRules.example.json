@@ -1,5 +1,5 @@
 // How JsonDiff identifies objects inside arrays, so reordered or edited elements still line up, and which object
-// members it leaves out of the comparison.
+// members and array elements it leaves out of the comparison.
 //
 // "ArrayKeys" -- without rules, array elements are aligned by content like a text diff.
 //
@@ -16,6 +16,12 @@
 // name, ignored in every object at any depth, or an object with:
 //   "Keys"  property names to ignore.
 //   "When"  optional conditions as above; the names are only ignored in objects where all of them hold.
+//
+// "IgnoreElements" -- objects inside arrays, at any depth, that are shown dimmed and never count as a difference.
+// Each rule is an object with:
+//   "When"  conditions as above, required; an element is ignored when all of them hold. It keeps its place: elements
+//           paired by "ArrayKeys" are ignored when either one is, and otherwise it is only aligned with other
+//           ignored elements.
 //
 // JsonDiff reads %APPDATA%\JsonDiff\MatchRules.json, or else MatchRules.json next to JsonDiff.exe. File > Edit Match
 // Rules opens the file in use, creating the one in %APPDATA% from MatchRules.example.json when there is none.
@@ -48,9 +54,16 @@
 //       "When": { "Type": "Sensor" },
 //       "Keys": [ "Revision" ]
 //     }
+//   ],
+//   "IgnoreElements": [
+//     {
+//       // Scratch data that only some tools write.
+//       "When": { "Type": "Scratch" }
+//     }
 //   ]
 // }
 {
   "ArrayKeys": [],
-  "IgnoreKeys": []
+  "IgnoreKeys": [],
+  "IgnoreElements": []
 }

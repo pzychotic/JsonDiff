@@ -13,7 +13,8 @@ namespace JsonDiff.Core.Services;
 /// are matched by their key values; all others by a longest common subsequence over their canonical form.
 /// Unmatched elements between two matches are paired by position and diffed recursively, so a small
 /// edit inside an array item stays a small edit instead of a removal plus an insertion.
-/// Members matched by <see cref="JsonDiffOptions.IgnoreRules"/> are shown but not compared.
+/// Members matched by <see cref="JsonDiffOptions.IgnoreRules"/> and array elements matched by
+/// <see cref="JsonDiffOptions.IgnoreElementRules"/> are shown but not compared.
 /// With <see cref="JsonDiffOptions.CompareNumbers"/>, numbers and numeric strings are compared by value.
 /// </summary>
 public static class JsonDiffer
@@ -117,7 +118,7 @@ public static class JsonDiffer
         int[] leftRest = [.. Enumerable.Range(0, left.Count).Where(i => leftKeys[i] is null)];
         int[] rightRest = [.. Enumerable.Range(0, right.Count).Where(i => rightKeys[i] is null)];
         var contentRows = AlignByContent(
-            [.. leftRest.Select(i => Canonical(left[i], options))], [.. rightRest.Select(i => Canonical(right[i], options))]);
+            [.. leftRest.Select(i => ElementText(left[i], options))], [.. rightRest.Select(i => ElementText(right[i], options))]);
         foreach (var (l, r) in contentRows)
             rows.Add((l < 0 ? -1 : leftRest[l], r < 0 ? -1 : rightRest[r]));
         return rows;
@@ -199,7 +200,23 @@ public static class JsonDiffer
         return keys;
     }
 
-    /// <summary>Aligns two sequences of canonical element texts like a text diff.</summary>
+    /// <summary>
+    /// The text an element is aligned by content with: its canonical text, or <see cref="IgnoredElementText"/> for an
+    /// ignored element.
+    /// </summary>
+    private static string ElementText(JsonNode? element, JsonDiffOptions options) =>
+        options.IsIgnoredElement(element) ? IgnoredElementText : Canonical(element, options);
+
+    /// <summary>
+    /// Stands for every ignored element, so they match each other and nothing else: no canonical text starts with a
+    /// control character, which JSON writes escaped.
+    /// </summary>
+    private const string IgnoredElementText = "\u0000ignored";
+
+    /// <summary>
+    /// Aligns two sequences of canonical element texts like a text diff. Between matches, elements are paired by
+    /// position, except that an ignored element (<see cref="IgnoredElementText"/>) is only ever matched with another ignored one.
+    /// </summary>
     private static List<(int Left, int Right)> AlignByContent(string[] leftKeys, string[] rightKeys)
     {
         int n = leftKeys.Length, m = rightKeys.Length;
@@ -223,12 +240,20 @@ public static class JsonDiffer
         int li = 0, ri = 0;
         foreach (var (ml, mr) in matches.Append((n, m)))
         {
-            while (li < ml && ri < mr)
-                rows.Add((li++, ri++));
-            while (li < ml)
-                rows.Add((li++, -1));
-            while (ri < mr)
-                rows.Add((-1, ri++));
+            // Ignored elements stay one-sided where they are; the others are paired in order.
+            while (li < ml || ri < mr)
+            {
+                if (li < ml && leftKeys[li] == IgnoredElementText)
+                    rows.Add((li++, -1));
+                else if (ri < mr && rightKeys[ri] == IgnoredElementText)
+                    rows.Add((-1, ri++));
+                else if (li < ml && ri < mr)
+                    rows.Add((li++, ri++));
+                else if (li < ml)
+                    rows.Add((li++, -1));
+                else
+                    rows.Add((-1, ri++));
+            }
             if (ml < n) // not the sentinel
                 rows.Add((li++, ri++));
         }
@@ -264,8 +289,8 @@ public static class JsonDiffer
     }
 
     /// <summary>
-    /// Order-independent text form of a node, used to compare array elements cheaply. Members ignored by
-    /// <paramref name="options"/> are left out. With <see cref="JsonDiffOptions.CompareNumbers"/>, numbers are written
+    /// Order-independent text form of a node, used to compare array elements cheaply. Members and array elements
+    /// ignored by <paramref name="options"/> are left out. With <see cref="JsonDiffOptions.CompareNumbers"/>, numbers are written
     /// by value, so differently written equal numbers align; the tolerance cannot be part of a text form, so elements
     /// that differ only within it are not anchors, but are still paired by position and diffed.
     /// </summary>
@@ -296,6 +321,8 @@ public static class JsonDiffer
                 builder.Append('[');
                 foreach (var item in array)
                 {
+                    if (options?.IsIgnoredElement(item) == true)
+                        continue;
                     AppendCanonical(builder, item, options);
                     builder.Append(',');
                 }
@@ -617,12 +644,18 @@ public static class JsonDiffer
             for (var i = 0; i < rows.Count; i++)
             {
                 var (li, ri) = rows[i];
-                if (li >= 0 && ri >= 0)
+                var inLeft = li >= 0;
+                var inRight = ri >= 0;
+                if ((inLeft && options.IsIgnoredElement(left[li])) || (inRight && options.IsIgnoredElement(right[ri])))
+                    AddIgnored("", inLeft, inLeft ? left[li] : null, inRight, inRight ? right[ri] : null,
+                        inLeft ? leftSource.Element(left, li) : null, inRight ? rightSource.Element(right, ri) : null,
+                        i < lastLeft, i < lastRight, depth + 1);
+                else if (inLeft && inRight)
                     DiffNode("", left[li], right[ri],
                         leftPath.Append(Segment(leftKeys, li)), rightPath.Append(Segment(rightKeys, ri)),
                         leftSource.Element(left, li), rightSource.Element(right, ri), i < lastLeft, i < lastRight,
                         depth + 1);
-                else if (li >= 0)
+                else if (inLeft)
                     AddUnmatched(isLeft: true, "", left[li], leftPath, rightPath, Segment(leftKeys, li),
                         leftSource.Element(left, li), i < lastLeft, depth + 1);
                 else
@@ -683,7 +716,7 @@ public static class JsonDiffer
                 left, right, start);
         }
 
-        /// <summary>The member on each side that has it, the shorter one padded with gaps; not counted.</summary>
+        /// <summary>The member or element on each side that has it, the shorter one padded with gaps; not counted.</summary>
         private void AddIgnored(string prefix, bool inLeft, JsonNode? left, bool inRight, JsonNode? right,
             int? leftLine, int? rightLine, bool leftComma, bool rightComma, int depth)
         {

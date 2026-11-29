@@ -79,6 +79,7 @@ public class MatchRulesFileLoaderTests
         {
             Assert.That(rules.ArrayKeys, Is.Empty);
             Assert.That(rules.IgnoreKeys, Is.Empty);
+            Assert.That(rules.IgnoreElements, Is.Empty);
         });
     }
 
@@ -120,7 +121,32 @@ public class MatchRulesFileLoaderTests
         });
     }
 
+    [Test]
+    public void Parse_IgnoreElementConditionsSelectTheElements()
+    {
+        var rules = MatchRulesFileLoader.Parse(
+            """{"IgnoreElements":[{"When":{"T":["A","B"],"Fields[Name=Id].Value":"x"}}]}""").IgnoreElements;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rules, Has.Count.EqualTo(1));
+            Assert.That(rules[0].Ignores(JsonNode.Parse("""{"T":"B","Fields":[{"Name":"Id","Value":"x"}]}""")), Is.True);
+            Assert.That(rules[0].Ignores(JsonNode.Parse("""{"T":"B","Fields":[{"Name":"Id","Value":"y"}]}""")), Is.False);
+            Assert.That(rules[0].Ignores(JsonNode.Parse("""{"T":"C","Fields":[{"Name":"Id","Value":"x"}]}""")), Is.False);
+            Assert.That(rules[0].Ignores(JsonNode.Parse("\"A\"")), Is.False);
+        });
+    }
+
     [TestCase("[]", "object")]
+    [TestCase("""{"IgnoreElement":[]}""", "unknown property \"IgnoreElement\"")]
+    [TestCase("""{"IgnoreElements":{}}""", "\"IgnoreElements\" must be an array")]
+    [TestCase("""{"IgnoreElements":["T"]}""", "IgnoreElements[0] must be an object")]
+    [TestCase("""{"IgnoreElements":[{}]}""", "IgnoreElements[0].When must be a non-empty object")]
+    [TestCase("""{"IgnoreElements":[{"When":{}}]}""", "IgnoreElements[0].When must be a non-empty object")]
+    [TestCase("""{"IgnoreElements":[{"When":["T"]}]}""", "IgnoreElements[0].When must be a non-empty object")]
+    [TestCase("""{"IgnoreElements":[{"When":{"T":1},"Keys":["a"]}]}""",
+        "IgnoreElements[0] has an unknown property \"Keys\"; expected \"When\".")]
+    [TestCase("""{"IgnoreElements":[{"When":{"a[":1}}]}""", "IgnoreElements[0].When: Invalid key path")]
     [TestCase("""{"ArrayKeys":{}}""", "array")]
     [TestCase("""{"ArrayKeys":[1]}""", "ArrayKeys[0] must be an object")]
     [TestCase("""{"ArrayKeys":[{}]}""", "ArrayKeys[0].Key")]
@@ -216,6 +242,7 @@ public class MatchRulesFileLoaderTests
         {
             Assert.That(loader.Load().ArrayKeys, Is.Empty);
             Assert.That(loader.Load().IgnoreKeys, Is.Empty);
+            Assert.That(loader.Load().IgnoreElements, Is.Empty);
         });
     }
 
@@ -238,6 +265,7 @@ public class MatchRulesFileLoaderTests
         {
             Assert.That(rules.ArrayKeys, Is.Empty);
             Assert.That(rules.IgnoreKeys, Is.Empty);
+            Assert.That(rules.IgnoreElements, Is.Empty);
         });
     }
 }
