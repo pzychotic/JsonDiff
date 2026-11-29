@@ -35,7 +35,8 @@ View ▸ Show Changes Only (or the toolbar's Changes Only button) hides the unch
 keeping the number of lines next to the button (default 2) above and below each one. Each hidden stretch shows as a
 "⋯ N unchanged lines (a–b)" row with the range of lines it hides, numbered as the gutter is; click it to
 show those lines. Next/Prev (F8 / Shift+F8) jump between differences in
-either view; ignored lines are not differences. The choice and the number of lines are remembered.
+either view, and the status bar describes the difference jumped to, e.g. `$.version changed: "1.0" → "1.1"`;
+ignored lines are not differences. The choice and the number of lines are remembered.
 
 ### Overview bar
 
@@ -107,22 +108,48 @@ array property selects the element whose `field` is the string `value`.
 `jsondiff-cli` compares two files without the GUI, using the same diff engine and match rules:
 
 ```
-jsondiff-cli stats left.json right.json [options] [--json]
-jsondiff-cli diff  left.json right.json [options] [-U|--context <lines>] [--json]
+jsondiff-cli <command> left.json right.json [options]
 ```
 
-where the options are `[--rules <file> | --no-rules] [-n|--compare-numbers] [-t|--tolerance <value>]`.
+| Command | Prints |
+|---|---|
+| `stats` | The number of differences by kind. |
+| `diff` | The differing parts as a unified diff of the pretty-printed files (as `diff -u`), as JSON, or as one line per change. |
 
-`stats` prints the number of differences by kind (`--json` writes them as JSON).
+| Option | Short | Commands | Description |
+|---|---|---|---|
+| `--rules <file>` | `-r` | all | Match rules file. Default: found as for the GUI. Not with `--no-rules`. |
+| `--no-rules` | | all | Ignore all match rules. |
+| `--compare-numbers` | `-n` | all | Compare numbers and numeric strings by value. |
+| `--tolerance <value>` | `-t` | all | Largest difference at which two numbers are still equal (with `--compare-numbers`). Default: `0.0005`. |
+| `--context <lines>` | `-U` | `diff` | Lines to show before and after each difference. Default: `3`. |
+| `--json` | | all | Write the result as JSON for other programs. Not with `--changes`. |
+| `--changes` | | `diff` | Print one line per change instead of the hunks. Not with `--json`. |
 
-`diff` prints the differing parts as a unified diff (as `diff -u`), with `--context` lines (default 3) around each
-difference, so any tool that reads patches can show them. Line numbers and text are those of the pretty-printed
-files, as the GUI shows them; after each `@@ … @@` header, the span of the hunk's lines in the files as written follows
-as a section heading that patch tools ignore, e.g. `@@ -27,3 +27,3 @@ source -14..16 +14..16` (`-` for a side
-without lines). `--json` writes the hunks for other programs instead, with the aligned rows of both sides; a side
-without a line in a row is `null`. Each line has its `displayLine` in the pretty-printed file and its `sourceLine` in
-the file as written; each hunk side has its display range (`start`, `count`) and the lowest and highest source line of
-its rows (`sourceFirst`, `sourceLast`, `null` without lines):
+| Exit code | Meaning |
+|---|---|
+| `0` | The files are identical. |
+| `1` | The files differ. |
+| `2` | An error: invalid arguments, an unreadable file, invalid JSON or match rules. |
+
+Each change is described by its location, JSONPath style, and its values. Array elements matched by a match rule are
+named by their key, e.g. `$.items[id=42]`, and an element at different positions on the two sides as `$.tags[2→3]`:
+
+```
+$.version changed: "1.0.0" → "1.1.0"  (source -3 +2)
+$.author type changed: object → string "pzychotic"  (source -5 +5)
+$.license added: "MIT"  (source -- +18)
+```
+
+In the unified diff, line numbers and text are those of the pretty-printed files, as the GUI shows them. Each
+`@@ … @@` header is followed by a heading that patch tools ignore: the span of the hunk's lines in the files as written,
+and the location all its changes lie in, e.g. `@@ -27,3 +27,3 @@ source -14..16 +14..16 $.settings`.
+
+`diff --json` writes the hunks with the aligned rows of both sides (`null` for a side without a line) and their changes.
+A line's `kind` is `unchanged`, `unmatched` (only on this side), `modified`, `typeChanged` or `ignored`; a change's is
+`modified`, `typeChanged`, `leftOnly` or `rightOnly`. A change's `left` and `right` give an object or array only as
+`{ "kind": "object", "count": 3 }` and are left out for the side without the value; its `rows` index into the hunk's
+`rows`:
 
 ```json
 {
@@ -135,26 +162,22 @@ its rows (`sourceFirst`, `sourceLast`, `null` without lines):
       "rows": [
         { "left": { "kind": "modified", "displayLine": 28, "sourceLine": 15, "text": "  \"z\": 2.5" },
           "right": { "kind": "modified", "displayLine": 28, "sourceLine": 15, "text": "  \"z\": 2.75" } }
+      ],
+      "changes": [
+        { "kind": "modified", "path": "$.z", "leftPath": "$.z", "rightPath": "$.z",
+          "segments": { "left": [{ "property": "z" }], "right": [{ "property": "z" }] },
+          "left": 2.5, "right": 2.75, "message": "$.z changed: 2.5 → 2.75", "rows": { "first": 0, "last": 0 } }
       ]
     }
   ]
 }
 ```
 
-A line's `kind` is `unchanged`, `unmatched` (only on this side), `modified`, `typeChanged` or `ignored`. In the
-unified diff, an ignored line whose sides differ shows as a change.
-
-`Scripts\ConvertTo-DiffHtml.ps1` turns that JSON into a static HTML page with the counts at the top and each hunk as
-a collapsible section. It numbers the lines as in the files as written, so readers without the GUI can find each
-difference there; a button switches to the pretty-printed line numbers:
+`Scripts\ConvertTo-DiffHtml.ps1` turns that JSON into a static HTML page, with each change described above its lines:
 
 ```
 jsondiff-cli diff left.json right.json --json | .\Scripts\ConvertTo-DiffHtml.ps1 -OutputPath diff.html
 ```
-
-Both commands exit with `0` when the files are identical, `1` when they differ and `2` on an error (invalid
-arguments, an unreadable file, invalid JSON or match rules), like `diff`. Without `--rules` the match rules are found
-as for the GUI. Run `jsondiff-cli --help` for all options.
 
 ## Dependencies
 
