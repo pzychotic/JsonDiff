@@ -4,9 +4,9 @@
 
 .DESCRIPTION
     The page shows the files and the difference counts at the top, then every hunk as a collapsible section with the
-    left and right lines side by side. Each change is described above its lines, e.g.
-    '$.version changed: "1.0.0" -> "1.1.0"', and a collapsed section shows its first change. It has no external
-    dependencies and works offline.
+    left and right lines side by side. A section's header shows its first change, e.g.
+    '$.version changed: "1.0.0" -> "1.1.0"', and lists all of them in its tooltip; hovering a changed line shows the
+    description of its change. It has no external dependencies and works offline.
 
     Lines are numbered as in the source files by default, so a difference can be found in the files as written; a
     button switches to the numbers of the pretty-printed files, as the GUI shows them by default.
@@ -200,9 +200,6 @@ td.unmatched.l { background: var(--left-bg); }
 td.unmatched.r { background: var(--right-bg); }
 td.ignored { color: var(--ign-fg); font-style: italic; }
 td.gap { background: var(--gap); }
-tr.change td { color: var(--muted); background: var(--panel); padding: 2px 8px; font-family: system-ui, -apple-system,
-  "Segoe UI", sans-serif; border-top: 1px solid var(--border); white-space: normal; word-break: break-word; }
-tr.change + tr.change td { border-top: none; }
 @media (max-width: 700px) { col.no { width: 40px; } }
 /* Source line numbers by default; display line numbers once the button chose them. */
 .dl { display: none; }
@@ -250,18 +247,20 @@ tr.change + tr.change td { border-top: none; }
         # jsondiff-cli has no changes: count the differing lines instead, and preview the first one's text.
         $counts = [ordered]@{ modified = 0; typeChanged = 0; leftOnly = 0; rightOnly = 0 }
         $preview = $null
-        $changes = @($hunk.changes | Where-Object { $null -ne $_ })
-        # The changes by the hunk row they start at, each shown as a label row above it.
-        $labelsAt = @{}
+        $changes = @()
+        if ($hunk.PSObject.Properties.Name -contains 'changes') { $changes = @($hunk.changes | Where-Object { $null -ne $_ }) }
+        # The description of the change each hunk row belongs to, shown as the row's tooltip.
+        $messageAt = @{}
         foreach ($change in $changes) {
             $counts[$change.kind]++
-            $first = [int] $change.rows.first
-            if (-not $labelsAt.ContainsKey($first)) { $labelsAt[$first] = @() }
-            $labelsAt[$first] += $change.message
+            for ($i = [int] $change.rows.first; $i -le [int] $change.rows.last; $i++) { $messageAt[$i] = $change.message }
         }
+        # The header's tooltip lists every change in full, one per line; otherwise it repeats the preview.
+        $headerTip = $null
         if ($changes.Count -gt 0) {
             $preview = $changes[0].message
             if ($changes.Count -gt 1) { $preview += " (+$($changes.Count - 1) more)" }
+            $headerTip = ($changes | ForEach-Object { Encode $_.message }) -join '&#10;'
         }
         foreach ($row in $(if ($changes.Count -eq 0) { $hunk.rows } else { @() })) {
             $l = $row.left; $r = $row.right
@@ -286,20 +285,19 @@ tr.change + tr.change td { border-top: none; }
         $displayRange = "Left $(DisplayRange $hunk.left) &middot; Right $(DisplayRange $hunk.right)"
         $range = "<span class=`"sl`">$sourceRange</span><span class=`"dl`">$displayRange</span>"
 
-        [void] $sb.Append("<details open>`n<summary><span class=`"range`">$range</span>")
+        if ($null -eq $headerTip) { $headerTip = Encode $preview }
+        [void] $sb.Append("<details open>`n<summary title=`"$headerTip`"><span class=`"range`">$range</span>")
         [void] $sb.Append("<span class=`"preview`">$(Encode $preview)</span>")
         [void] $sb.Append("<span class=`"badges`">$($badges -join '')</span></summary>`n")
         [void] $sb.Append("<div class=`"scroll`"><table><colgroup><col class=`"no`"><col><col class=`"no`"><col></colgroup>`n")
 
         $rowIndex = 0
         foreach ($row in $hunk.rows) {
-            if ($labelsAt.ContainsKey($rowIndex)) {
-                foreach ($message in $labelsAt[$rowIndex]) {
-                    [void] $sb.Append("<tr class=`"change`"><td colspan=`"4`">$(Encode $message)</td></tr>`n")
-                }
-            }
+            # A row of a change shows its description anywhere on the row; any other row shows its kind on its text.
+            $message = $messageAt[$rowIndex]
             $rowIndex++
-            [void] $sb.Append('<tr>')
+            if ($null -ne $message) { [void] $sb.Append("<tr title=`"$(Encode $message)`">") }
+            else { [void] $sb.Append('<tr>') }
             foreach ($pair in @(@($row.left, 'l'), @($row.right, 'r'))) {
                 $line = $pair[0]; $side = $pair[1]
                 $split = if ($side -eq 'r') { ' split' } else { '' }
@@ -310,7 +308,8 @@ tr.change + tr.change td { border-top: none; }
                     $kind = Encode $line.kind
                     [void] $sb.Append("<td class=`"no$split`"><span class=`"sl`">$($line.sourceLine)</span>")
                     [void] $sb.Append("<span class=`"dl`">$($line.displayLine)</span></td>")
-                    [void] $sb.Append("<td class=`"$kind $side`" title=`"$kind`">$(Encode $line.text)</td>")
+                    $tip = if ($null -ne $message) { '' } else { " title=`"$kind`"" }
+                    [void] $sb.Append("<td class=`"$kind $side`"$tip>$(Encode $line.text)</td>")
                 }
             }
             [void] $sb.Append("</tr>`n")

@@ -175,7 +175,8 @@ A line's `kind` is `unchanged`, `unmatched` (only on this side), `modified`, `ty
 }
 ```
 
-`Scripts\ConvertTo-DiffHtml.ps1` turns that JSON into a static HTML page, with each change described above its lines:
+`Scripts\ConvertTo-DiffHtml.ps1` turns that JSON into a static HTML page. Hovering a changed line shows its change, and
+hovering a section's header lists all of its changes:
 
 ```
 jsondiff-cli diff left.json right.json --json | .\Scripts\ConvertTo-DiffHtml.ps1 -OutputPath diff.html
