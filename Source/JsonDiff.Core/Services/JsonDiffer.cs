@@ -40,7 +40,7 @@ public static class JsonDiffer
     public static DiffResult Diff(ParsedJson left, ParsedJson right, JsonDiffOptions? options = null)
     {
         var writer = new Writer(options ?? JsonDiffOptions.Default, left.Lines, right.Lines);
-        writer.DiffNode("", left.Root, right.Root, left.Lines.Root, right.Lines.Root,
+        writer.DiffNode("", left.Root, right.Root, DiffPath.Root, DiffPath.Root, left.Lines.Root, right.Lines.Root,
             leftComma: false, rightComma: false, depth: 0);
         return writer.ToResult();
     }
@@ -106,9 +106,13 @@ public static class JsonDiffer
     internal static List<(int Left, int Right)> AlignArrays(JsonArray left, JsonArray right, JsonDiffOptions? options = null)
     {
         options ??= JsonDiffOptions.Default;
-        var leftKeys = ElementKeys(left, options.ArrayKeyRules);
-        var rightKeys = ElementKeys(right, options.ArrayKeyRules);
+        return AlignArrays(left, right, options,
+            ElementKeys(left, options.ArrayKeyRules), ElementKeys(right, options.ArrayKeyRules));
+    }
 
+    private static List<(int Left, int Right)> AlignArrays(JsonArray left, JsonArray right, JsonDiffOptions options,
+        ElementKey?[] leftKeys, ElementKey?[] rightKeys)
+    {
         var rows = AlignByKey(leftKeys, rightKeys, options.SortKeys);
         int[] leftRest = [.. Enumerable.Range(0, left.Count).Where(i => leftKeys[i] is null)];
         int[] rightRest = [.. Enumerable.Range(0, right.Count).Where(i => rightKeys[i] is null)];
@@ -187,7 +191,10 @@ public static class JsonDiffer
             var baseIdentity = string.Join("\u0001", values.Select(v => v is null ? "\u0000" : v.Text).Prepend($"{rule}"));
             var occurrence = occurrences.GetValueOrDefault(baseIdentity);
             occurrences[baseIdentity] = occurrence + 1;
-            keys[i] = new ElementKey(values, occurrence, $"{baseIdentity}\u0002{occurrence}");
+            KeyPart[] parts = [.. values
+                .Select((value, k) => value is null ? null : new KeyPart(rules[rule].Key[k].ToString(), value.Node))
+                .OfType<KeyPart>()];
+            keys[i] = new ElementKey(values, occurrence, $"{baseIdentity}\u0002{occurrence}", parts);
         }
         return keys;
     }
@@ -362,6 +369,8 @@ public static class JsonDiffer
 
         public string Text { get; } = Canonical(value);
 
+        public JsonNode? Node => value;
+
         public double Number => Kind == JsonValueKind.Number ? double.Parse(Text, CultureInfo.InvariantCulture) : 0;
 
         public string? String => Kind == JsonValueKind.String ? value!.GetValue<string>() : null;
@@ -383,9 +392,14 @@ public static class JsonDiffer
     /// The key values of one array element (null for a missing key) plus how many elements with the same values
     /// came before it in its array, so duplicates are paired in order of appearance.
     /// </summary>
-    private sealed class ElementKey(KeyValue?[] values, int occurrence, string identity) : IComparable<ElementKey>
+    /// <param name="parts">The key paths with a value and their values, for <see cref="KeySegment"/>.</param>
+    private sealed class ElementKey(KeyValue?[] values, int occurrence, string identity, IReadOnlyList<KeyPart> parts)
+        : IComparable<ElementKey>
     {
         public string Identity { get; } = identity;
+
+        /// <summary>The element's step in a <see cref="DiffPath"/>.</summary>
+        public KeySegment Segment(int index) => new(parts, index, IsDuplicate: Occurrence > 0);
 
         private KeyValue?[] Values { get; } = values;
 
@@ -473,63 +487,74 @@ public static class JsonDiffer
             : new DiffLine(r.Kind, r.Text, ++lineNumber, r.Source))];
     }
 
-    /// <summary>Accumulates the rows of both panes while walking the two documents in lockstep.</summary>
+    /// <summary>
+    /// Accumulates the rows of both panes while walking the two documents in lockstep, and a <see cref="DiffChange"/>
+    /// for every difference it counts.
+    /// </summary>
     private sealed class Writer(JsonDiffOptions options, SourceLines leftSource, SourceLines rightSource)
     {
         private readonly List<(DiffLineKind Kind, string Text, int? Source)> _left = [];
         private readonly List<(DiffLineKind Kind, string Text, int? Source)> _right = [];
+        private readonly List<DiffChange> _changes = [];
         private int _modified, _typeChanged, _leftOnly, _rightOnly;
 
         public DiffResult ToResult() =>
-            new(Number(_left), Number(_right), new DiffSummary(_modified, _typeChanged, _leftOnly, _rightOnly));
+            new(Number(_left), Number(_right), new DiffSummary(_modified, _typeChanged, _leftOnly, _rightOnly), _changes);
 
+        /// <param name="leftPath">The location of the left value; likewise <paramref name="rightPath"/>.</param>
         /// <param name="leftLine">The source line of the left value's first row; likewise <paramref name="rightLine"/>.</param>
-        public void DiffNode(string prefix, JsonNode? left, JsonNode? right, int? leftLine, int? rightLine,
-            bool leftComma, bool rightComma, int depth)
+        public void DiffNode(string prefix, JsonNode? left, JsonNode? right, DiffPath leftPath, DiffPath rightPath,
+            int? leftLine, int? rightLine, bool leftComma, bool rightComma, int depth)
         {
             // Before the type check, so "1" and 1 compare as numbers too.
             if (options.CompareNumbers && TryGetNumber(left, out var leftNumber) && TryGetNumber(right, out var rightNumber))
             {
-                AddValue(prefix, left, right, leftLine, rightLine, leftNumber.IsWithin(rightNumber, options.NumberTolerance),
-                    leftComma, rightComma, depth);
+                AddValue(prefix, left, right, leftPath, rightPath, leftLine, rightLine,
+                    leftNumber.IsWithin(rightNumber, options.NumberTolerance), leftComma, rightComma, depth);
                 return;
             }
 
             var kind = KindOf(left);
             if (kind != KindOf(right))
             {
-                AddTypeChange(prefix, left, right, leftLine, rightLine, leftComma, rightComma, depth);
+                AddTypeChange(prefix, left, right, leftPath, rightPath, leftLine, rightLine, leftComma, rightComma, depth);
                 return;
             }
 
             switch (kind)
             {
                 case JsonValueKind.Object:
-                    DiffObject(prefix, left!.AsObject(), right!.AsObject(), leftLine, rightLine, leftComma, rightComma, depth);
+                    DiffObject(prefix, left!.AsObject(), right!.AsObject(), leftPath, rightPath, leftLine, rightLine,
+                        leftComma, rightComma, depth);
                     break;
                 case JsonValueKind.Array:
-                    DiffArray(prefix, left!.AsArray(), right!.AsArray(), leftLine, rightLine, leftComma, rightComma, depth);
+                    DiffArray(prefix, left!.AsArray(), right!.AsArray(), leftPath, rightPath, leftLine, rightLine,
+                        leftComma, rightComma, depth);
                     break;
                 default:
-                    AddValue(prefix, left, right, leftLine, rightLine, ValueText(left) == ValueText(right),
-                        leftComma, rightComma, depth);
+                    AddValue(prefix, left, right, leftPath, rightPath, leftLine, rightLine,
+                        ValueText(left) == ValueText(right), leftComma, rightComma, depth);
                     break;
             }
         }
 
         /// <summary>A pair of scalar values on one row, each shown as written.</summary>
-        private void AddValue(string prefix, JsonNode? left, JsonNode? right, int? leftLine, int? rightLine, bool same,
-            bool leftComma, bool rightComma, int depth)
+        private void AddValue(string prefix, JsonNode? left, JsonNode? right, DiffPath leftPath, DiffPath rightPath,
+            int? leftLine, int? rightLine, bool same, bool leftComma, bool rightComma, int depth)
         {
-            if (!same)
-                _modified++;
+            var start = _left.Count;
             AddRow(same ? DiffLineKind.Unchanged : DiffLineKind.Modified,
                 Line(depth, prefix + ValueText(left), leftComma), leftLine,
                 Line(depth, prefix + ValueText(right), rightComma), rightLine);
+            if (same)
+                return;
+
+            _modified++;
+            AddChange(DiffChangeKind.Modified, leftPath, rightPath, DiffPath.Display(leftPath, rightPath), left, right, start);
         }
 
-        private void DiffObject(string prefix, JsonObject left, JsonObject right, int? leftLine, int? rightLine,
-            bool leftComma, bool rightComma, int depth)
+        private void DiffObject(string prefix, JsonObject left, JsonObject right, DiffPath leftPath, DiffPath rightPath,
+            int? leftLine, int? rightLine, bool leftComma, bool rightComma, int depth)
         {
             if (left.Count == 0 && right.Count == 0)
             {
@@ -547,6 +572,7 @@ public static class JsonDiffer
             for (var i = 0; i < keys.Count; i++)
             {
                 var childPrefix = Prefix(keys[i]);
+                var segment = new PropertySegment(keys[i]);
                 var inLeft = left.TryGetPropertyValue(keys[i], out var leftValue);
                 var inRight = right.TryGetPropertyValue(keys[i], out var rightValue);
                 var childLeftLine = inLeft ? leftSource.Member(left, keys[i]) : null;
@@ -555,20 +581,22 @@ public static class JsonDiffer
                     AddIgnored(childPrefix, inLeft, leftValue, inRight, rightValue, childLeftLine, childRightLine,
                         i < lastLeft, i < lastRight, depth + 1);
                 else if (inLeft && inRight)
-                    DiffNode(childPrefix, leftValue, rightValue, childLeftLine, childRightLine,
-                        i < lastLeft, i < lastRight, depth + 1);
+                    DiffNode(childPrefix, leftValue, rightValue, leftPath.Append(segment), rightPath.Append(segment),
+                        childLeftLine, childRightLine, i < lastLeft, i < lastRight, depth + 1);
                 else if (inLeft)
-                    AddUnmatched(isLeft: true, childPrefix, leftValue, childLeftLine, i < lastLeft, depth + 1);
+                    AddUnmatched(isLeft: true, childPrefix, leftValue, leftPath, rightPath, segment,
+                        childLeftLine, i < lastLeft, depth + 1);
                 else
-                    AddUnmatched(isLeft: false, childPrefix, rightValue, childRightLine, i < lastRight, depth + 1);
+                    AddUnmatched(isLeft: false, childPrefix, rightValue, leftPath, rightPath, segment,
+                        childRightLine, i < lastRight, depth + 1);
             }
 
             AddRow(DiffLineKind.Unchanged, Line(depth, "}", leftComma), leftSource.Close(left),
                 Line(depth, "}", rightComma), rightSource.Close(right));
         }
 
-        private void DiffArray(string prefix, JsonArray left, JsonArray right, int? leftLine, int? rightLine,
-            bool leftComma, bool rightComma, int depth)
+        private void DiffArray(string prefix, JsonArray left, JsonArray right, DiffPath leftPath, DiffPath rightPath,
+            int? leftLine, int? rightLine, bool leftComma, bool rightComma, int depth)
         {
             if (left.Count == 0 && right.Count == 0)
             {
@@ -581,27 +609,43 @@ public static class JsonDiffer
             AddRow(DiffLineKind.Unchanged, open, leftLine, open, rightLine);
 
             // Keyed elements may be reordered, so the last element shown is not necessarily the last in the array.
-            var rows = AlignArrays(left, right, options);
+            var leftKeys = ElementKeys(left, options.ArrayKeyRules);
+            var rightKeys = ElementKeys(right, options.ArrayKeyRules);
+            var rows = AlignArrays(left, right, options, leftKeys, rightKeys);
             var lastLeft = rows.FindLastIndex(r => r.Left >= 0);
             var lastRight = rows.FindLastIndex(r => r.Right >= 0);
             for (var i = 0; i < rows.Count; i++)
             {
                 var (li, ri) = rows[i];
                 if (li >= 0 && ri >= 0)
-                    DiffNode("", left[li], right[ri], leftSource.Element(left, li), rightSource.Element(right, ri),
-                        i < lastLeft, i < lastRight, depth + 1);
+                    DiffNode("", left[li], right[ri],
+                        leftPath.Append(Segment(leftKeys, li)), rightPath.Append(Segment(rightKeys, ri)),
+                        leftSource.Element(left, li), rightSource.Element(right, ri), i < lastLeft, i < lastRight,
+                        depth + 1);
                 else if (li >= 0)
-                    AddUnmatched(isLeft: true, "", left[li], leftSource.Element(left, li), i < lastLeft, depth + 1);
+                    AddUnmatched(isLeft: true, "", left[li], leftPath, rightPath, Segment(leftKeys, li),
+                        leftSource.Element(left, li), i < lastLeft, depth + 1);
                 else
-                    AddUnmatched(isLeft: false, "", right[ri], rightSource.Element(right, ri), i < lastRight, depth + 1);
+                    AddUnmatched(isLeft: false, "", right[ri], leftPath, rightPath, Segment(rightKeys, ri),
+                        rightSource.Element(right, ri), i < lastRight, depth + 1);
             }
 
             AddRow(DiffLineKind.Unchanged, Line(depth, "]", leftComma), leftSource.Close(left),
                 Line(depth, "]", rightComma), rightSource.Close(right));
+
+            static PathSegment Segment(ElementKey?[] keys, int index) =>
+                keys[index] is { } key ? key.Segment(index) : new IndexSegment(index);
         }
 
-        private void AddUnmatched(bool isLeft, string prefix, JsonNode? node, int? line, bool comma, int depth)
+        /// <summary>
+        /// A member or element only on one side. <paramref name="leftParent"/> and <paramref name="rightParent"/> are
+        /// the locations of the object or array holding it on both sides; <paramref name="segment"/> is its own step,
+        /// on its side.
+        /// </summary>
+        private void AddUnmatched(bool isLeft, string prefix, JsonNode? node, DiffPath leftParent, DiffPath rightParent,
+            PathSegment segment, int? line, bool comma, int depth)
         {
+            var start = _left.Count;
             var lines = new List<(string Text, int? Source)>();
             AppendFormatted(lines, prefix, node, line, comma, depth, options, isLeft ? leftSource : rightSource);
             var (own, other) = isLeft ? (_left, _right) : (_right, _left);
@@ -611,22 +655,32 @@ public static class JsonDiffer
                 other.Add((DiffLineKind.Gap, "", null));
             }
 
+            var steps = DiffPath.Display(leftParent.Append(segment), rightParent.Append(segment));
             if (isLeft)
+            {
                 _leftOnly++;
+                AddChange(DiffChangeKind.LeftOnly, leftParent.Append(segment), null, steps, node, null, start);
+            }
             else
+            {
                 _rightOnly++;
+                AddChange(DiffChangeKind.RightOnly, null, rightParent.Append(segment), steps, null, node, start);
+            }
         }
 
         /// <summary>Both values in full, the shorter one padded with gaps.</summary>
-        private void AddTypeChange(string prefix, JsonNode? left, JsonNode? right, int? leftLine, int? rightLine,
-            bool leftComma, bool rightComma, int depth)
+        private void AddTypeChange(string prefix, JsonNode? left, JsonNode? right, DiffPath leftPath, DiffPath rightPath,
+            int? leftLine, int? rightLine, bool leftComma, bool rightComma, int depth)
         {
+            var start = _left.Count;
             var leftLines = new List<(string Text, int? Source)>();
             var rightLines = new List<(string Text, int? Source)>();
             AppendFormatted(leftLines, prefix, left, leftLine, leftComma, depth, options, leftSource);
             AppendFormatted(rightLines, prefix, right, rightLine, rightComma, depth, options, rightSource);
             AddSideBySide(DiffLineKind.TypeChanged, leftLines, rightLines);
             _typeChanged++;
+            AddChange(DiffChangeKind.TypeChanged, leftPath, rightPath, DiffPath.Display(leftPath, rightPath),
+                left, right, start);
         }
 
         /// <summary>The member on each side that has it, the shorter one padded with gaps; not counted.</summary>
@@ -657,5 +711,10 @@ public static class JsonDiffer
             _left.Add((kind, leftText, leftLine));
             _right.Add((kind, rightText, rightLine));
         }
+
+        /// <summary>A change taking up the rows from <paramref name="startRow"/> to the last row added.</summary>
+        private void AddChange(DiffChangeKind kind, DiffPath? leftPath, DiffPath? rightPath, IReadOnlyList<string> steps,
+            JsonNode? left, JsonNode? right, int startRow) =>
+            _changes.Add(new DiffChange(kind, leftPath, rightPath, steps, left, right, startRow, _left.Count - 1));
     }
 }
