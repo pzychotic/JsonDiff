@@ -161,7 +161,7 @@ public static class DiffCommand
                 changes = DiffHunks.ChangesIn(result, hunk.StartRow, hunk.EndRow).Select(c => Change(c, hunk.StartRow)),
             }),
         };
-        output.WriteLine(JsonSerializer.Serialize(diff, JsonOutput.Options));
+        output.WriteLine(JsonOutput.Serialize(diff));
     }
 
     /// <summary>

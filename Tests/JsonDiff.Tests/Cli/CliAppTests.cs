@@ -212,6 +212,21 @@ public class CliAppTests
     }
 
     [Test]
+    public void Diff_Json_IsPlainAsciiThatParsesBackToTheText()
+    {
+        var (_, output, _) = Run("diff", Sample("package-left.json"), Sample("package-right.json"), "--no-rules", "--json");
+
+        var messages = JsonNode.Parse(output)!["hunks"]!.AsArray()
+            .SelectMany(h => h!["changes"]!.AsArray()).Select(c => c!["message"]!.GetValue<string>());
+        Assert.Multiple(() =>
+        {
+            Assert.That(output.All(c => c < 0x7F), Is.True);
+            Assert.That(output, Does.Contain("\\" + "u2192"));
+            Assert.That(messages, Does.Contain("$.version changed: \"1.0.0\" → \"1.1.0\""));
+        });
+    }
+
+    [Test]
     public void Diff_ChangesAndJson_IsAnError()
     {
         var (exitCode, output, error) =

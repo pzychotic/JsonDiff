@@ -131,6 +131,9 @@ jsondiff-cli <command> left.json right.json [options]
 | `1` | The files differ. |
 | `2` | An error: invalid arguments, an unreadable file, invalid JSON or match rules. |
 
+Output to a file or pipe is UTF-8 without a BOM. The JSON output escapes all non-ASCII characters as `\uXXXX`, so it
+reads the same whatever code page a shell decodes it with, e.g. when piped into a script in Windows PowerShell.
+
 Each change is described by its location, JSONPath style, and its values. Array elements matched by a match rule are
 named by their key, e.g. `$.items[id=42]`, and an element at different positions on the two sides as `$.tags[2→3]`:
 
