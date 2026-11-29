@@ -108,6 +108,13 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial string StatusText { get; private set; } = "";
 
+    /// <summary>
+    /// The first change of the difference last moved to with Next/Previous Difference, e.g.
+    /// <c>$.version changed: "1.0" → "1.1" (+2 more)</c>; empty until then and after the diff is recomputed.
+    /// </summary>
+    [ObservableProperty]
+    public partial string CurrentChangeText { get; private set; } = "";
+
     private bool HasAnyDocument => Left.HasDocument || Right.HasDocument;
 
     partial void OnSortKeysChanged(bool value) => Refresh();
@@ -243,14 +250,31 @@ public partial class MainViewModel : ObservableObject
     private void NextDifference()
     {
         if (NextDifferenceRow() is { } row)
-            ScrollTo(Math.Max(0, row - ContextLines));
+            GoToDifference(row);
     }
 
     [RelayCommand(CanExecute = nameof(CanGoToPreviousDifference))]
     private void PreviousDifference()
     {
         if (PreviousDifferenceRow() is { } row)
-            ScrollTo(Math.Max(0, row - ContextLines));
+            GoToDifference(row);
+    }
+
+    /// <summary>Scrolls to the difference starting at shown row <paramref name="row"/> and describes it.</summary>
+    private void GoToDifference(int row)
+    {
+        ScrollTo(Math.Max(0, row - ContextLines));
+        if (_result is null || _view is not { } view)
+            return;
+
+        var block = _blocks.First(b => view.ToShownRow(b.Start) == row);
+        var changes = DiffHunks.ChangesIn(_result, block.Start, block.End);
+        CurrentChangeText = changes.Count switch
+        {
+            0 => "",
+            1 => changes[0].Describe(),
+            _ => $"{changes[0].Describe()} (+{changes.Count - 1} more)",
+        };
     }
 
     // Once the view cannot scroll further, every difference left in that direction is already visible.
@@ -340,6 +364,7 @@ public partial class MainViewModel : ObservableObject
             NumberTolerance = _tolerance,
         };
 
+        CurrentChangeText = "";
         if (Left.HasDocument && Right.HasDocument)
         {
             _result = JsonDiffer.Diff(Left.Document!, Right.Document!, options);
