@@ -57,6 +57,29 @@ public sealed record DiffChange(
         _ => throw new InvalidOperationException($"Unknown change kind {Kind}."),
     };
 
+    /// <summary>
+    /// The longest location all <paramref name="changes"/> lie in, in display form, e.g. <c>$.items[id=42]</c>; just
+    /// <c>$</c> when they share nothing more, or when there are none.
+    /// </summary>
+    public static string CommonPath(IEnumerable<DiffChange> changes)
+    {
+        IReadOnlyList<string>? common = null;
+        var length = 0;
+        foreach (var change in changes)
+        {
+            if (common is null)
+            {
+                (common, length) = (change.PathSteps, change.PathSteps.Count);
+                continue;
+            }
+            var i = 0;
+            while (i < length && i < change.PathSteps.Count && change.PathSteps[i] == common[i])
+                i++;
+            length = i;
+        }
+        return common is null || length == 0 ? "$" : string.Concat(common.Take(length));
+    }
+
     /// <summary>The JSON type of a value: null, boolean, number, string, object or array.</summary>
     public static string TypeName(JsonNode? value) => value?.GetValueKind() switch
     {

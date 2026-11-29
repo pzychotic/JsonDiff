@@ -73,16 +73,26 @@ public static class CliApp
             Description = "Write the hunks as JSON, with the kind and line number of each line on both sides.",
         };
 
+        var changes = new Option<bool>("--changes")
+        {
+            Description = "Print one line per change, with its location, values and source lines, instead of the hunks.",
+        };
+
         var command = new Command("diff",
             "Show the differing parts of two JSON files as a unified diff of their pretty-printed text.")
         {
-            context, json,
+            context, json, changes,
         };
+        command.Validators.Add(r =>
+        {
+            if (r.GetValue(json) && r.GetValue(changes))
+                r.AddError("--json and --changes cannot be combined.");
+        });
         compare.AddTo(command);
         command.SetAction(parseResult =>
         {
-            var request = new DiffRequest(
-                compare.GetRequest(parseResult), parseResult.GetValue(context), parseResult.GetValue(json));
+            var request = new DiffRequest(compare.GetRequest(parseResult), parseResult.GetValue(context),
+                parseResult.GetValue(json), parseResult.GetValue(changes));
             return DiffCommand.Run(request, new JsonFileLoader(), output, error);
         });
         return command;
