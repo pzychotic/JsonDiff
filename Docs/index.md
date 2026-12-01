@@ -8,6 +8,7 @@ title: JsonDiff
 # JsonDiff
 
 [![GitHub License](https://badgen.net/github/license/pzychotic/JsonDiff)](https://github.com/pzychotic/JsonDiff/blob/main/LICENSE)
+[![GitHub Release](https://badgen.net/github/release/pzychotic/JsonDiff/stable)](https://github.com/pzychotic/JsonDiff/releases/latest)
 [![CI](https://github.com/pzychotic/JsonDiff/actions/workflows/ci.yml/badge.svg)](https://github.com/pzychotic/JsonDiff/actions/workflows/ci.yml)
 
 A JSON diff viewer.
