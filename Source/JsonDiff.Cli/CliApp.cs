@@ -9,8 +9,29 @@ namespace JsonDiff.Cli;
 /// <summary>Command line front end for the diff engine in JsonDiff.Core.</summary>
 public static class CliApp
 {
-    /// <summary>Parses <paramref name="args"/>, runs the command and returns the process exit code.</summary>
+    /// <summary>
+    /// Parses <paramref name="args"/>, runs the command and returns the process exit code. Runs in the invariant
+    /// culture, as the GUI does, so help and output read the same on every machine; the thread's culture is restored
+    /// afterwards.
+    /// </summary>
     public static int Run(string[] args, TextWriter output, TextWriter error)
+    {
+        var thread = Thread.CurrentThread;
+        var (culture, uiCulture) = (thread.CurrentCulture, thread.CurrentUICulture);
+        thread.CurrentCulture = CultureInfo.InvariantCulture;
+        thread.CurrentUICulture = CultureInfo.InvariantCulture;
+        try
+        {
+            return RunInvariant(args, output, error);
+        }
+        finally
+        {
+            thread.CurrentCulture = culture;
+            thread.CurrentUICulture = uiCulture;
+        }
+    }
+
+    private static int RunInvariant(string[] args, TextWriter output, TextWriter error)
     {
         var result = BuildRootCommand(output, error).Parse(args);
         var config = new InvocationConfiguration { Output = output, Error = error };

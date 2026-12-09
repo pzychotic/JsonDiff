@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using JsonDiff.Cli;
 
@@ -389,6 +390,20 @@ public class CliAppTests
         {
             Assert.That(exitCode, Is.EqualTo(ExitCodes.Identical));
             Assert.That(output, Does.Contain("--compare-numbers"));
+        });
+    }
+
+    [Test]
+    [SetCulture("de-DE")]
+    [SetUICulture("de-DE")]
+    public void Run_RestoresTheThreadsCulture()
+    {
+        Run("stats", "--help");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(CultureInfo.CurrentCulture.Name, Is.EqualTo("de-DE"));
+            Assert.That(CultureInfo.CurrentUICulture.Name, Is.EqualTo("de-DE"));
         });
     }
 }
