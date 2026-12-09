@@ -80,16 +80,17 @@ jsondiff-cli diff  left.json right.json [options]
 ```
 
 `stats` prints the number of differences by kind; `diff` prints a unified diff of the pretty-printed files.
+Run `jsondiff-cli <command> --help` for the options of each command.
 
-| Option | Description |
-| --- | --- |
-| `-r`, `--rules <file>` | Match rules file (default: as for the GUI) |
-| `--no-rules` | Ignore all match rules |
-| `-n`, `--compare-numbers` | Compare numbers by value |
-| `-t`, `--tolerance <value>` | Tolerance for `--compare-numbers` (default `0.0005`) |
-| `-U`, `--context <lines>` | Context lines for `diff` (default `3`) |
-| `--changes` | `diff`: one line per change instead of hunks |
-| `--json` | Machine-readable JSON output |
+| Option | Commands | Description |
+| --- | --- | --- |
+| `-r`, `--rules <file>` | `stats`, `diff` | Match rules file (default: as for the GUI) |
+| `--no-rules` | `stats`, `diff` | Ignore all match rules |
+| `-n`, `--compare-numbers` | `stats`, `diff` | Compare numbers by value |
+| `-t`, `--tolerance <value>` | `stats`, `diff` | Tolerance for `--compare-numbers` (default `0.0005`) |
+| `--json` | `stats`, `diff` | Machine-readable JSON output |
+| `-U`, `--context <lines>` | `diff` | Context lines (default `3`) |
+| `--changes` | `diff` | One line per change instead of hunks |
 
 Exit code `0` means identical, `1` different, `2` error.
 

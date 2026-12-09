@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using JsonDiff.Cli;
 
@@ -389,6 +390,54 @@ public class CliAppTests
         {
             Assert.That(exitCode, Is.EqualTo(ExitCodes.Identical));
             Assert.That(output, Does.Contain("--compare-numbers"));
+        });
+    }
+
+    [Test]
+    public void RootHelp_PointsToTheCommandsHelp()
+    {
+        var (exitCode, output, _) = Run("--help");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ExitCodes.Identical));
+            Assert.That(output, Does.Contain("jsondiff-cli <command> --help"));
+        });
+    }
+
+    [Test]
+    public void CommandHelp_DoesNotRepeatThePointer()
+    {
+        var (_, output, _) = Run("diff", "--help");
+
+        Assert.That(output, Does.Not.Contain("<command> --help"));
+    }
+
+    [Test]
+    [SetCulture("de-DE")]
+    public void Help_ShowsDefaultsInvariantAndOptionValueNames()
+    {
+        var (_, output, _) = Run("diff", "--help");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("[default: 0.0005]"));
+            Assert.That(output, Does.Contain("[default: 3]"));
+            Assert.That(output, Does.Contain("--rules <file>"));
+        });
+    }
+
+    [Test]
+    [SetCulture("de-DE")]
+    [SetUICulture("de-DE")]
+    public void Run_RestoresTheThreadsCulture()
+    {
+        Run("stats", "--help");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(CultureInfo.CurrentCulture.Name, Is.EqualTo("de-DE"));
+            Assert.That(CultureInfo.CurrentUICulture.Name, Is.EqualTo("de-DE"));
         });
     }
 }

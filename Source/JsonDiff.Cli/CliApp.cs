@@ -1,4 +1,6 @@
 using System.CommandLine;
+using System.CommandLine.Help;
+using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
 using System.Globalization;
 using JsonDiff.Core.Models;
@@ -9,8 +11,29 @@ namespace JsonDiff.Cli;
 /// <summary>Command line front end for the diff engine in JsonDiff.Core.</summary>
 public static class CliApp
 {
-    /// <summary>Parses <paramref name="args"/>, runs the command and returns the process exit code.</summary>
+    /// <summary>
+    /// Parses <paramref name="args"/>, runs the command and returns the process exit code. Runs in the invariant
+    /// culture, as the GUI does, so help and output read the same on every machine; the thread's culture is restored
+    /// afterwards.
+    /// </summary>
     public static int Run(string[] args, TextWriter output, TextWriter error)
+    {
+        var thread = Thread.CurrentThread;
+        var (culture, uiCulture) = (thread.CurrentCulture, thread.CurrentUICulture);
+        thread.CurrentCulture = CultureInfo.InvariantCulture;
+        thread.CurrentUICulture = CultureInfo.InvariantCulture;
+        try
+        {
+            return RunInvariant(args, output, error);
+        }
+        finally
+        {
+            thread.CurrentCulture = culture;
+            thread.CurrentUICulture = uiCulture;
+        }
+    }
+
+    private static int RunInvariant(string[] args, TextWriter output, TextWriter error)
     {
         var result = BuildRootCommand(output, error).Parse(args);
         var config = new InvocationConfiguration { Output = output, Error = error };
@@ -36,7 +59,30 @@ public static class CliApp
             "Compare two JSON files structurally. Exit code: 0 identical, 1 different, 2 error.");
         root.Subcommands.Add(BuildStatsCommand(output, error));
         root.Subcommands.Add(BuildDiffCommand(output, error));
+
+        // The help option is recursive: the same action serves the commands' help, which lists their options.
+        var help = root.Options.OfType<HelpOption>().Single();
+        help.Action = new RootHelpAction((HelpAction)help.Action!);
         return root;
+    }
+
+    /// <summary>
+    /// The default help, followed on the root command by a pointer to the commands' help, since the root's own help
+    /// lists none of their options.
+    /// </summary>
+    private sealed class RootHelpAction(HelpAction inner) : SynchronousCommandLineAction
+    {
+        public override int Invoke(ParseResult parseResult)
+        {
+            var exitCode = inner.Invoke(parseResult);
+            if (parseResult.CommandResult.Command is RootCommand)
+            {
+                var output = parseResult.InvocationConfiguration.Output;
+                output.WriteLine("Run 'jsondiff-cli <command> --help' for the options of each command.");
+                output.WriteLine();
+            }
+            return exitCode;
+        }
     }
 
     private static Command BuildStatsCommand(TextWriter output, TextWriter error)
@@ -111,6 +157,7 @@ public static class CliApp
         {
             Description = $"Match rules file. Default: %APPDATA%\\JsonDiff\\{MatchRulesFileLoader.FileName}, " +
                           "else the one next to the executable.",
+            HelpName = "file",
         }.AcceptExistingOnly();
 
         private readonly Option<bool> _noRules = new("--no-rules") { Description = "Ignore all match rules." };
@@ -120,12 +167,12 @@ public static class CliApp
             Description = "Compare numbers and numeric strings by value.",
         };
 
-        // No DefaultValueFactory: help would print the default in the current culture ("0,0005").
-        private readonly Option<decimal?> _tolerance = new("--tolerance", "-t")
+        // Help prints the default in the current culture, which Run makes invariant ("0.0005", not "0,0005").
+        private readonly Option<decimal> _tolerance = new("--tolerance", "-t")
         {
-            Description = "Largest difference at which two numbers are still equal (with --compare-numbers). " +
-                          $"Default: {JsonDiffOptions.Default.NumberTolerance.ToString(CultureInfo.InvariantCulture)}.",
+            Description = "Largest difference at which two numbers are still equal (with --compare-numbers).",
             HelpName = "value",
+            DefaultValueFactory = _ => JsonDiffOptions.Default.NumberTolerance,
             CustomParser = ParseTolerance,
         };
 
@@ -149,20 +196,20 @@ public static class CliApp
             parseResult.GetValue(_right)!.FullName,
             parseResult.GetValue(_noRules) ? null : RulesLoader(parseResult.GetValue(_rules)),
             parseResult.GetValue(_compareNumbers),
-            parseResult.GetValue(_tolerance) ?? JsonDiffOptions.Default.NumberTolerance);
+            parseResult.GetValue(_tolerance));
 
         private static MatchRulesFileLoader RulesLoader(FileInfo? file) =>
             file is null ? new MatchRulesFileLoader() : new MatchRulesFileLoader([file.FullName]);
 
         // Always invariant, so "0.001" means the same on every machine.
-        private static decimal? ParseTolerance(ArgumentResult result)
+        private static decimal ParseTolerance(ArgumentResult result)
         {
             var text = result.Tokens.Single().Value;
             if (decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
                 return value;
 
             result.AddError($"Invalid tolerance \"{text}\"; expected a non-negative number such as 0.001.");
-            return null;
+            return default;
         }
     }
 }
