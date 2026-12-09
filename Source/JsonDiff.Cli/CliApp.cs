@@ -1,4 +1,6 @@
 using System.CommandLine;
+using System.CommandLine.Help;
+using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
 using System.Globalization;
 using JsonDiff.Core.Models;
@@ -57,7 +59,30 @@ public static class CliApp
             "Compare two JSON files structurally. Exit code: 0 identical, 1 different, 2 error.");
         root.Subcommands.Add(BuildStatsCommand(output, error));
         root.Subcommands.Add(BuildDiffCommand(output, error));
+
+        // The help option is recursive: the same action serves the commands' help, which lists their options.
+        var help = root.Options.OfType<HelpOption>().Single();
+        help.Action = new RootHelpAction((HelpAction)help.Action!);
         return root;
+    }
+
+    /// <summary>
+    /// The default help, followed on the root command by a pointer to the commands' help, since the root's own help
+    /// lists none of their options.
+    /// </summary>
+    private sealed class RootHelpAction(HelpAction inner) : SynchronousCommandLineAction
+    {
+        public override int Invoke(ParseResult parseResult)
+        {
+            var exitCode = inner.Invoke(parseResult);
+            if (parseResult.CommandResult.Command is RootCommand)
+            {
+                var output = parseResult.InvocationConfiguration.Output;
+                output.WriteLine("Run 'jsondiff-cli <command> --help' for the options of each command.");
+                output.WriteLine();
+            }
+            return exitCode;
+        }
     }
 
     private static Command BuildStatsCommand(TextWriter output, TextWriter error)

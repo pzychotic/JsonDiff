@@ -394,6 +394,26 @@ public class CliAppTests
     }
 
     [Test]
+    public void RootHelp_PointsToTheCommandsHelp()
+    {
+        var (exitCode, output, _) = Run("--help");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ExitCodes.Identical));
+            Assert.That(output, Does.Contain("jsondiff-cli <command> --help"));
+        });
+    }
+
+    [Test]
+    public void CommandHelp_DoesNotRepeatThePointer()
+    {
+        var (_, output, _) = Run("diff", "--help");
+
+        Assert.That(output, Does.Not.Contain("<command> --help"));
+    }
+
+    [Test]
     [SetCulture("de-DE")]
     public void Help_ShowsDefaultsInvariantAndOptionValueNames()
     {
