@@ -395,6 +395,20 @@ public class CliAppTests
 
     [Test]
     [SetCulture("de-DE")]
+    public void Help_ShowsDefaultsInvariantAndOptionValueNames()
+    {
+        var (_, output, _) = Run("diff", "--help");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("[default: 0.0005]"));
+            Assert.That(output, Does.Contain("[default: 3]"));
+            Assert.That(output, Does.Contain("--rules <file>"));
+        });
+    }
+
+    [Test]
+    [SetCulture("de-DE")]
     [SetUICulture("de-DE")]
     public void Run_RestoresTheThreadsCulture()
     {

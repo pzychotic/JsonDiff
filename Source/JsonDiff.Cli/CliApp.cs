@@ -132,6 +132,7 @@ public static class CliApp
         {
             Description = $"Match rules file. Default: %APPDATA%\\JsonDiff\\{MatchRulesFileLoader.FileName}, " +
                           "else the one next to the executable.",
+            HelpName = "file",
         }.AcceptExistingOnly();
 
         private readonly Option<bool> _noRules = new("--no-rules") { Description = "Ignore all match rules." };
@@ -141,12 +142,12 @@ public static class CliApp
             Description = "Compare numbers and numeric strings by value.",
         };
 
-        // No DefaultValueFactory: help would print the default in the current culture ("0,0005").
-        private readonly Option<decimal?> _tolerance = new("--tolerance", "-t")
+        // Help prints the default in the current culture, which Run makes invariant ("0.0005", not "0,0005").
+        private readonly Option<decimal> _tolerance = new("--tolerance", "-t")
         {
-            Description = "Largest difference at which two numbers are still equal (with --compare-numbers). " +
-                          $"Default: {JsonDiffOptions.Default.NumberTolerance.ToString(CultureInfo.InvariantCulture)}.",
+            Description = "Largest difference at which two numbers are still equal (with --compare-numbers).",
             HelpName = "value",
+            DefaultValueFactory = _ => JsonDiffOptions.Default.NumberTolerance,
             CustomParser = ParseTolerance,
         };
 
@@ -170,20 +171,20 @@ public static class CliApp
             parseResult.GetValue(_right)!.FullName,
             parseResult.GetValue(_noRules) ? null : RulesLoader(parseResult.GetValue(_rules)),
             parseResult.GetValue(_compareNumbers),
-            parseResult.GetValue(_tolerance) ?? JsonDiffOptions.Default.NumberTolerance);
+            parseResult.GetValue(_tolerance));
 
         private static MatchRulesFileLoader RulesLoader(FileInfo? file) =>
             file is null ? new MatchRulesFileLoader() : new MatchRulesFileLoader([file.FullName]);
 
         // Always invariant, so "0.001" means the same on every machine.
-        private static decimal? ParseTolerance(ArgumentResult result)
+        private static decimal ParseTolerance(ArgumentResult result)
         {
             var text = result.Tokens.Single().Value;
             if (decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
                 return value;
 
             result.AddError($"Invalid tolerance \"{text}\"; expected a non-negative number such as 0.001.");
-            return null;
+            return default;
         }
     }
 }
