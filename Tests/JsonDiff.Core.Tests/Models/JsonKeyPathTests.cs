@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using JsonDiff.Core.Models;
 
-namespace JsonDiff.Tests.Models;
+namespace JsonDiff.Core.Tests.Models;
 
 [TestFixture]
 public class JsonKeyPathTests

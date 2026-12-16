@@ -155,8 +155,9 @@ public static class CliApp
 
         private readonly Option<FileInfo> _rules = new Option<FileInfo>("--rules", "-r")
         {
-            Description = $"Match rules file. Default: %APPDATA%\\JsonDiff\\{MatchRulesFileLoader.FileName}, " +
-                          "else the one next to the executable.",
+            Description = $"Match rules file. Default: JsonDiff/{MatchRulesFileLoader.FileName} in the user's " +
+                          "application data (%APPDATA% on Windows, ~/.config elsewhere), else the one next to the " +
+                          "executable.",
             HelpName = "file",
         }.AcceptExistingOnly();
 

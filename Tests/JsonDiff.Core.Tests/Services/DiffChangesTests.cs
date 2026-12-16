@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using JsonDiff.Core.Models;
 using JsonDiff.Core.Services;
 
-namespace JsonDiff.Tests.Services;
+namespace JsonDiff.Core.Tests.Services;
 
 /// <summary>The <see cref="DiffResult.Changes"/> of <see cref="JsonDiffer"/>: their paths, messages and rows.</summary>
 [TestFixture]

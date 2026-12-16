@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using JsonDiff.Cli;
 
-namespace JsonDiff.Tests.Cli;
+namespace JsonDiff.Core.Tests.Cli;
 
 public class CliAppTests
 {

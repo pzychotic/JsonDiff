@@ -7,6 +7,20 @@ title: Changelog
 
 All notable changes to JsonDiff are documented in this file.
 
+## Unreleased
+
+### User-Visible Changes
+
+- CLI: available as the dotnet tool `jsondiff-cli` on nuget.org for Windows, Linux and macOS: `dotnet tool install -g jsondiff-cli`
+- App and CLI: start on newer major .NET runtimes when .NET 10 is not installed
+- CLI: `--rules` help names the default rules location on every OS
+- README: installation section for the ZIP and the dotnet tool
+
+### Internal Changes
+
+- Core and CLI tests moved to `JsonDiff.Core.Tests`, which CI also runs on Linux and macOS
+- Release workflow packs the tool and pushes it to nuget.org via Trusted Publishing
+
 ## v0.9.1 - 2026-12-09
 
 ### User-Visible Changes

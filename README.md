@@ -26,6 +26,36 @@ See the [Changelog](Docs/Changelog.md) for release notes.
 - Light, Dark and System themes
 - `jsondiff-cli` for scripts and CI: stats, unified diff, one line per change, or JSON
 
+## Installation
+
+The app runs on Windows; the command line tool `jsondiff-cli` runs on Windows, Linux and macOS. Both need .NET 10 or
+later.
+
+**App and CLI (Windows):** download `JsonDiff-win-x64.zip` from the
+[latest release](https://github.com/pzychotic/JsonDiff/releases/latest), extract it anywhere and run `JsonDiff.exe`.
+`jsondiff-cli.exe` is in the same folder; add the folder to `PATH` to use it from any shell. Needs the
+[.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+**CLI as a dotnet tool (any OS):** needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+```
+dotnet tool install -g jsondiff-cli
+```
+
+installs `jsondiff-cli` on the `PATH` for the current user; `dotnet tool update -g jsondiff-cli` updates it and
+`dotnet tool uninstall -g jsondiff-cli` removes it.
+
+To pin the version for a repository and its CI pipeline instead, install it into a tool manifest:
+
+```
+dotnet new tool-manifest
+dotnet tool install jsondiff-cli
+```
+
+This records the version in `.config/dotnet-tools.json`; commit that file. After cloning, `dotnet tool restore`
+installs it and `dotnet jsondiff-cli stats left.json right.json` runs it. To run it once without installing,
+use `dnx jsondiff-cli stats left.json right.json`.
+
 ## User Guide
 
 1. **Open two files:** *File ▸ Open Left…* / *Open Right…*, drop files on a pane (two at once fill both sides), or run `JsonDiff.exe left.json right.json`.
@@ -51,6 +81,7 @@ View options and the theme are remembered between runs.
 
 Rules live in `%APPDATA%\JsonDiff\MatchRules.json` (or `MatchRules.json` next to `JsonDiff.exe`).
 *File ▸ Edit Match Rules…* creates it from the shipped, commented `MatchRules.example.json` if needed.
+On Linux and macOS, `jsondiff-cli` reads `~/.config/JsonDiff/MatchRules.json`; in CI, pass the file with `--rules`.
 
 ```jsonc
 {
@@ -150,7 +181,8 @@ jsondiff-cli diff left.json right.json --json | .\Scripts\ConvertTo-DiffHtml.ps1
 - `Source/JsonDiff.Core`: the diff engine, file loaders and match rules; plain `net10.0`, no WPF.
 - `Source/JsonDiff`: the WPF app.
 - `Source/JsonDiff.Cli`: the command line tool.
-- `Tests/JsonDiff.Tests`: tests for all three.
+- `Tests/JsonDiff.Core.Tests`: tests for the diff engine and the CLI; plain `net10.0`, run on Windows, Linux and macOS.
+- `Tests/JsonDiff.Tests`: tests for the WPF app.
 
 ## Build
 

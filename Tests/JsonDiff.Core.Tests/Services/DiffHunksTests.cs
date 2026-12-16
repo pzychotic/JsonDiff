@@ -1,7 +1,7 @@
 using JsonDiff.Core.Models;
 using JsonDiff.Core.Services;
 
-namespace JsonDiff.Tests.Services;
+namespace JsonDiff.Core.Tests.Services;
 
 [TestFixture]
 public class DiffHunksTests
