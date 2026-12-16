@@ -11,6 +11,31 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
+  <!-- Packed as a dotnet tool: dotnet tool install -g jsondiff-cli. Framework-dependent and RID-neutral, so one
+       package runs on every OS with .NET 10 or later. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>jsondiff-cli</ToolCommandName>
+    <PackageId>jsondiff-cli</PackageId>
+    <Title>JsonDiff CLI</Title>
+    <Authors>pzychotic</Authors>
+    <Description>Structural diff of two JSON files for scripts and CI: difference stats, a unified diff of the pretty-printed files, one line per change, or JSON. Match rules pair array elements by key and ignore members.</Description>
+    <PackageTags>json;diff;compare;cli;dotnet-tool</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://pzychotic.github.io/JsonDiff/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/pzychotic/JsonDiff</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReleaseNotes>https://pzychotic.github.io/JsonDiff/Changelog</PackageReleaseNotes>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\JsonDiff\Resources\AppIcon.png" Pack="true" PackagePath="icon.png" Visible="false" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="JsonDiff.Core.Tests" />
   </ItemGroup>

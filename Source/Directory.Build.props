@@ -8,6 +8,11 @@
     <InformationalVersion>0.9.1</InformationalVersion>
   </PropertyGroup>
 
+  <!-- Only the CLI is shipped as a NuGet package (a dotnet tool); it turns this back on. Core goes into its package. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
   <!-- Let the app and the CLI start on a newer major .NET runtime when .NET 10 itself is not installed. -->
   <PropertyGroup>
     <RollForward>Major</RollForward>
