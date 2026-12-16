@@ -1,4 +1,5 @@
-# GitHub Actions: publish app (framework-dependent win-x64) and attach ZIP to an existing Release
+# GitHub Actions: publish app (framework-dependent win-x64) and attach ZIP to an existing Release,
+# and push the jsondiff-cli dotnet tool package to nuget.org. The two jobs are independent.
 # Trigger: when a GitHub Release is published (via web UI or API)
 
 name: Publish
@@ -43,3 +44,44 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         gh release upload "${{ github.event.release.tag_name }}" ./artifacts/JsonDiff-win-x64.zip
+
+  # nuget.org Trusted Publishing: the job trades its GitHub OIDC token for a short-lived API key, so no key is stored.
+  # Needs a trusted publishing policy for this repository and publish.yml on nuget.org, and the nuget.org user name
+  # (not the e-mail address) in the NUGET_USER repository secret.
+  pack-and-push-tool:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+
+    # A version on nuget.org can only be unlisted, never deleted: refuse to push one the release was not made for.
+    - name: Check the release tag matches the version
+      env:
+        TAG: ${{ github.event.release.tag_name }}
+      run: |
+        version=$(dotnet msbuild Source/JsonDiff.Cli/JsonDiff.Cli.csproj -getProperty:Version)
+        if [ "$TAG" != "v$version" ]; then
+          echo "::error::Release tag $TAG does not match v$version from Source/Directory.Build.props"
+          exit 1
+        fi
+
+    - name: Pack tool
+      run: dotnet pack Source/JsonDiff.Cli/JsonDiff.Cli.csproj -c Release -o ./nupkg
+
+    - name: Log in to nuget.org
+      id: login
+      uses: NuGet/login@v1
+      with:
+        user: ${{ secrets.NUGET_USER }}
+
+    - name: Push tool to nuget.org
+      run: dotnet nuget push ./nupkg/*.nupkg --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
