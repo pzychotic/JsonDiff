@@ -7,7 +7,7 @@ title: Changelog
 
 All notable changes to JsonDiff are documented in this file.
 
-## Unreleased
+## v0.10.0 - 2026-12-16
 
 ### User-Visible Changes
 
@@ -20,6 +20,12 @@ All notable changes to JsonDiff are documented in this file.
 
 - Core and CLI tests moved to `JsonDiff.Core.Tests`, which CI also runs on Linux and macOS
 - Release workflow packs the tool and pushes it to nuget.org via Trusted Publishing
+
+### Dependency Updates
+
+- Bumped Microsoft.NET.Test.Sdk from 18.12.0 to 18.13.0
+- Bumped NUnit3TestAdapter from 6.3.1 to 6.4.0
+- Bumpef System.CommandLine from 3.0.0 to 3.0.1
 
 ## v0.9.1 - 2026-12-09
 
