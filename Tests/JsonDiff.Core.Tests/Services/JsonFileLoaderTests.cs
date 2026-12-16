@@ -2,7 +2,7 @@ using System.IO;
 using System.Text.Json;
 using JsonDiff.Core.Services;
 
-namespace JsonDiff.Tests.Services;
+namespace JsonDiff.Core.Tests.Services;
 
 [TestFixture]
 public class JsonFileLoaderTests

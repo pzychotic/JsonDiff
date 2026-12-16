@@ -12,7 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="JsonDiff.Tests" />
+    <InternalsVisibleTo Include="JsonDiff.Core.Tests" />
   </ItemGroup>
 
   <ItemGroup>

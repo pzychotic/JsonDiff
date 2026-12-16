@@ -8,7 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="JsonDiff.Tests" />
+    <InternalsVisibleTo Include="JsonDiff.Core.Tests" />
   </ItemGroup>
 
   <!-- Copied next to every executable that references this library. Shipped as an example, never as MatchRules.json,

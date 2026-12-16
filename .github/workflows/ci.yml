@@ -32,3 +32,24 @@ jobs:
 
     - name: Test
       run: dotnet test --no-build --configuration Release --verbosity normal
+
+  # The diff engine and the CLI run on every OS the dotnet tool supports; the WPF app builds only on Windows.
+  core-tests:
+    name: Core and CLI tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Test
+      run: dotnet test Tests/JsonDiff.Core.Tests/JsonDiff.Core.Tests.csproj --configuration Release --verbosity normal
