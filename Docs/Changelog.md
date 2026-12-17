@@ -7,6 +7,16 @@ title: Changelog
 
 All notable changes to JsonDiff are documented in this file.
 
+## v0.10.1 - 2026-12-17
+
+### User-Visible Changes
+
+- App and CLI: debug info is embedded in the DLLs
+
+### Internal Changes
+
+- Release builds on GitHub Actions are deterministic (`ContinuousIntegrationBuild`)
+
 ## v0.10.0 - 2026-12-16
 
 ### User-Visible Changes
@@ -25,7 +35,7 @@ All notable changes to JsonDiff are documented in this file.
 
 - Bumped Microsoft.NET.Test.Sdk from 18.12.0 to 18.13.0
 - Bumped NUnit3TestAdapter from 6.3.1 to 6.4.0
-- Bumpef System.CommandLine from 3.0.0 to 3.0.1
+- Bumped System.CommandLine from 3.0.0 to 3.0.1
 
 ## v0.9.1 - 2026-12-09
 
