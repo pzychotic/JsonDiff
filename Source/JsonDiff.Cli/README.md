@@ -27,19 +27,23 @@ runs it without installing.
 ```
 jsondiff-cli stats left.json right.json [options]
 jsondiff-cli diff  left.json right.json [options]
+jsondiff-cli patch left.json right.json [options]
 ```
 
-`stats` prints the number of differences by kind; `diff` prints a unified diff of the pretty-printed files.
+`stats` prints the number of differences by kind; `diff` prints a unified diff of the pretty-printed files; `patch`
+prints an RFC 6902 JSON Patch that turns the left file into the right one, exactly: of the match rules it uses only
+`ArrayKeys`, and numbers compare by their text.
 
 | Option | Commands | Description |
 | --- | --- | --- |
-| `-r`, `--rules <file>` | `stats`, `diff` | Match rules file |
-| `--no-rules` | `stats`, `diff` | Ignore all match rules |
+| `-r`, `--rules <file>` | all | Match rules file; `patch` uses only its `ArrayKeys` |
+| `--no-rules` | all | Ignore all match rules |
 | `-n`, `--compare-numbers` | `stats`, `diff` | Compare numbers by value |
 | `-t`, `--tolerance <value>` | `stats`, `diff` | Tolerance for `--compare-numbers` (default `0.0005`) |
 | `--json` | `stats`, `diff` | Machine-readable JSON output |
 | `-U`, `--context <lines>` | `diff` | Context lines (default `3`) |
 | `--changes` | `diff` | One line per change instead of hunks |
+| `--test` | `patch` | A `test` of the old value before every `remove` and `replace` |
 
 Exit code `0` means identical, `1` different, `2` error.
 

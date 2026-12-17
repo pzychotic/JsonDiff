@@ -59,6 +59,7 @@ public static class CliApp
             "Compare two JSON files structurally. Exit code: 0 identical, 1 different, 2 error.");
         root.Subcommands.Add(BuildStatsCommand(output, error));
         root.Subcommands.Add(BuildDiffCommand(output, error));
+        root.Subcommands.Add(BuildPatchCommand(output, error));
 
         // The help option is recursive: the same action serves the commands' help, which lists their options.
         var help = root.Options.OfType<HelpOption>().Single();
@@ -144,8 +145,35 @@ public static class CliApp
         return command;
     }
 
-    /// <summary>The arguments and options that choose the files and how to compare them, in every command.</summary>
-    private sealed class CompareOptions
+    private static Command BuildPatchCommand(TextWriter output, TextWriter error)
+    {
+        var compare = new CompareOptions(numberOptions: false);
+        var test = new Option<bool>("--test")
+        {
+            Description = "Precede every remove and replace with a test of the old value, so the patch fails on " +
+                          "any other file.",
+        };
+
+        var command = new Command("patch",
+            "Write an RFC 6902 JSON Patch that turns the left file into the right one. Of the match rules, only " +
+            "ArrayKeys apply, to keep the patch small; ignore rules do not, and numbers compare by their text.")
+        {
+            test,
+        };
+        compare.AddTo(command);
+        command.SetAction(parseResult =>
+        {
+            var request = new PatchRequest(compare.GetRequest(parseResult), parseResult.GetValue(test));
+            return PatchCommand.Run(request, new JsonFileLoader(), output, error);
+        });
+        return command;
+    }
+
+    /// <summary>
+    /// The arguments and options that choose the files and how to compare them, in every command; the number options
+    /// only where <c>numberOptions</c> is true.
+    /// </summary>
+    private sealed class CompareOptions(bool numberOptions = true)
     {
         private readonly Argument<FileInfo> _left =
             new Argument<FileInfo>("left") { Description = "The left JSON file." }.AcceptExistingOnly();
@@ -183,8 +211,11 @@ public static class CliApp
             command.Arguments.Add(_right);
             command.Options.Add(_rules);
             command.Options.Add(_noRules);
-            command.Options.Add(_compareNumbers);
-            command.Options.Add(_tolerance);
+            if (numberOptions)
+            {
+                command.Options.Add(_compareNumbers);
+                command.Options.Add(_tolerance);
+            }
             command.Validators.Add(r =>
             {
                 if (r.GetResult(_rules) is not null && r.GetValue(_noRules))
@@ -196,8 +227,8 @@ public static class CliApp
             parseResult.GetValue(_left)!.FullName,
             parseResult.GetValue(_right)!.FullName,
             parseResult.GetValue(_noRules) ? null : RulesLoader(parseResult.GetValue(_rules)),
-            parseResult.GetValue(_compareNumbers),
-            parseResult.GetValue(_tolerance));
+            numberOptions && parseResult.GetValue(_compareNumbers),
+            numberOptions ? parseResult.GetValue(_tolerance) : JsonDiffOptions.Default.NumberTolerance);
 
         private static MatchRulesFileLoader RulesLoader(FileInfo? file) =>
             file is null ? new MatchRulesFileLoader() : new MatchRulesFileLoader([file.FullName]);

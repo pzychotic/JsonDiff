@@ -24,7 +24,7 @@ A JSON diff viewer.
 - Overview bar showing all differences at a glance; click or drag to scroll
 - Source line numbers of the file as written, or of the pretty-printed view
 - Light, Dark and System themes
-- `jsondiff-cli` for scripts and CI: stats, unified diff, one line per change, or JSON
+- `jsondiff-cli` for scripts and CI: stats, unified diff, one line per change, JSON, or an RFC 6902 JSON Patch
 
 ## Installation
 
@@ -108,20 +108,23 @@ Ignored content is shown dimmed and never counts as a difference.
 ```
 jsondiff-cli stats left.json right.json [options]
 jsondiff-cli diff  left.json right.json [options]
+jsondiff-cli patch left.json right.json [options]
 ```
 
-`stats` prints the number of differences by kind; `diff` prints a unified diff of the pretty-printed files.
+`stats` prints the number of differences by kind; `diff` prints a unified diff of the pretty-printed files; `patch`
+prints a [JSON Patch](#json-patch) that turns the left file into the right one.
 Run `jsondiff-cli <command> --help` for the options of each command.
 
 | Option | Commands | Description |
 | --- | --- | --- |
-| `-r`, `--rules <file>` | `stats`, `diff` | Match rules file (default: as for the GUI) |
-| `--no-rules` | `stats`, `diff` | Ignore all match rules |
+| `-r`, `--rules <file>` | all | Match rules file (default: as for the GUI); `patch` uses only its `ArrayKeys` |
+| `--no-rules` | all | Ignore all match rules |
 | `-n`, `--compare-numbers` | `stats`, `diff` | Compare numbers by value |
 | `-t`, `--tolerance <value>` | `stats`, `diff` | Tolerance for `--compare-numbers` (default `0.0005`) |
 | `--json` | `stats`, `diff` | Machine-readable JSON output |
 | `-U`, `--context <lines>` | `diff` | Context lines (default `3`) |
 | `--changes` | `diff` | One line per change instead of hunks |
+| `--test` | `patch` | A `test` of the old value before every `remove` and `replace` |
 
 Exit code `0` means identical, `1` different, `2` error.
 
@@ -174,6 +177,28 @@ A line's `kind` is `unchanged`, `unmatched` (only on this side), `modified`, `ty
 
 ```
 jsondiff-cli diff left.json right.json --json | .\Scripts\ConvertTo-DiffHtml.ps1 -OutputPath diff.html
+```
+
+#### JSON Patch
+
+`patch` writes an [RFC 6902](https://datatracker.ietf.org/doc/html/rfc6902) JSON Patch for any JSON Patch library to
+apply. Applied to the left file, it gives a document equal to the right file as JSON: the same values with the same
+text (`1.0` stays `1.0`), and arrays in the same order. Only the order of object members is not kept, which JSON Patch
+cannot express.
+
+So that nothing is left out, `patch` compares exactly. Of the match rules, only `ArrayKeys` apply: they pair array
+objects, so a changed member of a keyed element is one `replace` and a reordered element one `move`. Ignore rules do
+not apply, and numbers compare by their text. Paths are JSON Pointers with explicit indices, each valid in the document
+as the operations before it left it. With `--test`, every `remove` and `replace` is preceded by a `test` of the old
+value, so the patch fails on any other file. Identical files give `[]` and exit code `0`.
+
+```json
+[
+  { "op": "replace", "path": "/version", "value": "1.1.0" },
+  { "op": "add", "path": "/keywords/1", "value": "compare" },
+  { "op": "move", "from": "/items/0", "path": "/items/2" },
+  { "op": "remove", "path": "/legacy" }
+]
 ```
 
 ## Dependencies

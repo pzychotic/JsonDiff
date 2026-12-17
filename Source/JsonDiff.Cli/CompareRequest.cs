@@ -16,7 +16,7 @@ public sealed record CompareRequest(
     /// <exception cref="Exception">Any exception for which <see cref="IsUserError"/> is true.</exception>
     public DiffResult Diff(IJsonFileLoader loader)
     {
-        var rules = Rules?.Load() ?? MatchRules.Empty;
+        var (left, right, rules) = Load(loader);
         var options = new JsonDiffOptions
         {
             ArrayKeyRules = rules.ArrayKeys,
@@ -25,8 +25,13 @@ public sealed record CompareRequest(
             CompareNumbers = CompareNumbers,
             NumberTolerance = Tolerance,
         };
-        return JsonDiffer.Diff(Load(loader, LeftPath), Load(loader, RightPath), options);
+        return JsonDiffer.Diff(left, right, options);
     }
+
+    /// <summary>Loads both files and the rules (<see cref="MatchRules.Empty"/> without <see cref="Rules"/>).</summary>
+    /// <exception cref="Exception">Any exception for which <see cref="IsUserError"/> is true.</exception>
+    public (ParsedJson Left, ParsedJson Right, MatchRules Rules) Load(IJsonFileLoader loader) =>
+        (Load(loader, LeftPath), Load(loader, RightPath), Rules?.Load() ?? MatchRules.Empty);
 
     /// <summary>
     /// True for the exceptions of <see cref="Diff"/> that are reported as an error message rather than a crash: an

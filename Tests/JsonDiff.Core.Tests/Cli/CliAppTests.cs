@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using JsonDiff.Cli;
 
@@ -379,6 +380,138 @@ public class CliAppTests
         {
             File.Delete(path);
         }
+    }
+
+    /// <summary>Writes each text to a temporary file, runs <paramref name="test"/> with their paths and deletes them.</summary>
+    private static void WithFiles(string[] texts, Action<string[]> test)
+    {
+        string[] paths = [.. texts.Select(_ => Path.GetTempFileName())];
+        try
+        {
+            for (var i = 0; i < texts.Length; i++)
+                File.WriteAllText(paths[i], texts[i]);
+            test(paths);
+        }
+        finally
+        {
+            foreach (var path in paths)
+                File.Delete(path);
+        }
+    }
+
+    private static JsonNode? ApplyPatch(JsonNode? document, string patch)
+    {
+        var result = JsonSerializer.Deserialize<Json.Patch.JsonPatch>(patch)!.Apply(document);
+        Assert.That(result.IsSuccess, Is.True, result.Error);
+        return result.Result;
+    }
+
+    [Test]
+    public void Patch_DifferentFiles_WritesAPatchThatGivesTheRightFile()
+    {
+        var (exitCode, output, error) = Run("patch", Sample("package-left.json"), Sample("package-right.json"), "--no-rules");
+
+        var patched = ApplyPatch(JsonNode.Parse(File.ReadAllText(Sample("package-left.json"))), output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ExitCodes.Different));
+            Assert.That(error, Is.Empty);
+            Assert.That(JsonNode.DeepEquals(patched, JsonNode.Parse(File.ReadAllText(Sample("package-right.json")))), Is.True);
+        });
+    }
+
+    [Test]
+    public void Patch_SameFile_WritesAnEmptyPatchAndExitsWithZero()
+    {
+        var (exitCode, output, _) = Run("patch", Sample("items-left.json"), Sample("items-left.json"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ExitCodes.Identical));
+            Assert.That(output.Trim(), Is.EqualTo("[]"));
+        });
+    }
+
+    [Test]
+    public void Patch_Test_PrecedesReplaceWithATestOfTheOldValue()
+    {
+        WithFiles(["""{"a":1}""", """{"a":1.0}"""], files =>
+        {
+            var (exitCode, output, _) = Run("patch", files[0], files[1], "--no-rules", "--test");
+
+            var ops = JsonNode.Parse(output)!.AsArray();
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Different));
+                Assert.That(ops.Select(op => op!["op"]!.GetValue<string>()), Is.EqualTo(["test", "replace"]));
+                Assert.That(ops[0]!["value"]!.ToJsonString(), Is.EqualTo("1"));
+                // The right file's number text, not just its value.
+                Assert.That(ops[1]!["value"]!.ToJsonString(), Is.EqualTo("1.0"));
+            });
+        });
+    }
+
+    [Test]
+    public void Patch_Rules_OnlyArrayKeysApply()
+    {
+        const string rules = """{ "ArrayKeys": [{ "Key": ["id"] }], "IgnoreKeys": ["v"] }""";
+        WithFiles(["""[{"id":1,"v":1},{"id":2}]""", """[{"id":2},{"id":1,"v":2}]""", rules], files =>
+        {
+            var (exitCode, output, error) = Run("patch", files[0], files[1], "--rules", files[2]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Different), error);
+                // The ignored member still changes; the keyed element moves instead of being rewritten.
+                Assert.That(JsonNode.Parse(output)!.ToJsonString(), Is.EqualTo(
+                    """[{"op":"replace","path":"/0/v","value":2},{"op":"move","from":"/0","path":"/1"}]"""));
+            });
+        });
+    }
+
+    [TestCase("--compare-numbers")]
+    [TestCase("--tolerance", "1")]
+    [TestCase("--context", "1")]
+    [TestCase("--json")]
+    public void Patch_OptionsOfOtherCommands_AreErrors(params string[] option)
+    {
+        var (exitCode, output, error) = Run(["patch", Sample("items-left.json"), Sample("items-right.json"), .. option]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ExitCodes.Error));
+            Assert.That(output, Is.Empty);
+            Assert.That(error, Is.Not.Empty);
+        });
+    }
+
+    [Test]
+    public void Patch_InvalidJson_ExitsWithTwoAndNamesTheFile()
+    {
+        WithFiles(["{ not json"], files =>
+        {
+            var (exitCode, output, error) = Run("patch", files[0], Sample("items-left.json"));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Error));
+                Assert.That(output, Is.Empty);
+                Assert.That(error, Does.Contain(files[0]));
+            });
+        });
+    }
+
+    [Test]
+    public void Patch_Help_ListsItsOptionsOnly()
+    {
+        var (exitCode, output, _) = Run("patch", "--help");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ExitCodes.Identical));
+            Assert.That(output, Does.Contain("--test").And.Contain("--rules <file>").And.Contain("RFC 6902"));
+            Assert.That(output, Does.Not.Contain("--compare-numbers"));
+        });
     }
 
     [Test]
