@@ -98,31 +98,15 @@ internal sealed record TargetFile(string Path, string Text, bool Bom, JsonNode? 
     /// </summary>
     public void Write(JsonNode? document, string outputPath)
     {
-        if (IsSameFile(outputPath) && Exact(document) == Exact(Root))
+        if (OutputFile.IsSame(outputPath, Path) && Exact(document) == Exact(Root))
             return;
 
         var text = Format(document);
-        var bytes = Bom ? [.. Utf8Bom, .. Encoding.UTF8.GetBytes(text)] : Encoding.UTF8.GetBytes(text);
-        var fullPath = System.IO.Path.GetFullPath(outputPath);
-        var temp = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(fullPath)!,
-            $".{System.IO.Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
-        try
-        {
-            File.WriteAllBytes(temp, bytes);
-            File.Move(temp, fullPath, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(temp);
-        }
+        OutputFile.Write(outputPath, Bom ? [.. Utf8Bom, .. Encoding.UTF8.GetBytes(text)] : Encoding.UTF8.GetBytes(text));
     }
 
     /// <summary><paramref name="document"/> as text in the style of this file; see <see cref="JsonTextStyle"/>.</summary>
     internal string Format(JsonNode? document) => JsonTextStyle.Of(Text).Format(document);
-
-    private bool IsSameFile(string outputPath) =>
-        string.Equals(System.IO.Path.GetFullPath(outputPath), System.IO.Path.GetFullPath(Path),
-            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>The document as compact text: equal only for the same members, in the same order, with the same text.</summary>
     private static string Exact(JsonNode? document) => document?.ToJsonString() ?? "null";

@@ -502,6 +502,92 @@ public class CliAppTests
     }
 
     [Test]
+    public void Patch_Output_WritesUtf8WithLfAndNoEscapes()
+    {
+        WithFiles(["""{"a":1}""", """{"a":"ö"}""", "old content"], files =>
+        {
+            var (exitCode, output, error) = Run("patch", files[0], files[1], "--no-rules", "-o", files[2]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Different), error);
+                Assert.That(output, Is.Empty);
+                Assert.That(File.ReadAllBytes(files[2]), Is.EqualTo(System.Text.Encoding.UTF8.GetBytes(
+                    "[\n  {\n    \"op\": \"replace\",\n    \"path\": \"/a\",\n    \"value\": \"ö\"\n  }\n]\n")));
+            });
+        });
+    }
+
+    [Test]
+    public void Patch_OutputSameFiles_WritesAnEmptyPatch()
+    {
+        WithFiles(["""{"a":1}""", "old patch"], files =>
+        {
+            var (exitCode, _, _) = Run("patch", files[0], files[0], "--no-rules", "-o", files[1]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Identical));
+                Assert.That(File.ReadAllText(files[1]), Is.EqualTo("[]\n"));
+            });
+        });
+    }
+
+    [Test]
+    public void Patch_OutputOnError_WritesNothing()
+    {
+        WithFiles(["{ not json", """{"a":1}""", "old patch"], files =>
+        {
+            var (exitCode, _, _) = Run("patch", files[0], files[1], "--no-rules", "-o", files[2]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Error));
+                Assert.That(File.ReadAllText(files[2]), Is.EqualTo("old patch"));
+                Assert.That(Directory.GetFiles(Path.GetDirectoryName(files[2])!, $".{Path.GetFileName(files[2])}.*"), Is.Empty);
+            });
+        });
+    }
+
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    public void Patch_OutputOntoAnInput_IsAnError(int input)
+    {
+        WithFiles(["""{"a":1}""", """{"a":2}""", "{}"], files =>
+        {
+            // In another case on Windows, where paths are case-insensitive.
+            var outputPath = OperatingSystem.IsWindows() ? files[input].ToUpperInvariant() : files[input];
+            var (exitCode, output, error) = Run("patch", files[0], files[1], "--rules", files[2], "-o", outputPath);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Error));
+                Assert.That(output, Is.Empty);
+                Assert.That(error, Does.Contain("--output cannot be one of the input files."));
+                Assert.That(File.ReadAllText(files[0]), Is.EqualTo("""{"a":1}"""));
+                Assert.That(File.ReadAllText(files[1]), Is.EqualTo("""{"a":2}"""));
+                Assert.That(File.ReadAllText(files[2]), Is.EqualTo("{}"));
+            });
+        });
+    }
+
+    [Test]
+    public void Patch_OutputInAMissingFolder_ExitsWithTwo()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "out.json");
+        var (exitCode, output, error) = Run("patch", Sample("items-left.json"), Sample("items-right.json"), "-o", path);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ExitCodes.Error));
+            Assert.That(output, Is.Empty);
+            Assert.That(error, Is.Not.Empty);
+            Assert.That(File.Exists(path), Is.False);
+        });
+    }
+
+    [Test]
     public void Patch_Help_ListsItsOptionsOnly()
     {
         var (exitCode, output, _) = Run("patch", "--help");
@@ -509,7 +595,7 @@ public class CliAppTests
         Assert.Multiple(() =>
         {
             Assert.That(exitCode, Is.EqualTo(ExitCodes.Identical));
-            Assert.That(output, Does.Contain("--test").And.Contain("--rules <file>").And.Contain("RFC 6902"));
+            Assert.That(output, Does.Contain("--test").And.Contain("--rules <file>").And.Contain("--output <file>").And.Contain("RFC 6902"));
             Assert.That(output, Does.Not.Contain("--compare-numbers"));
         });
     }

@@ -157,16 +157,29 @@ public static class CliApp
                           "any other file.",
         };
 
+        var outputFile = new Option<FileInfo>("--output", "-o")
+        {
+            Description = "Write the patch to this file instead of standard output, unless there is an error: UTF-8, " +
+                          "non-ASCII unescaped, \\n line endings. Identical files write [].",
+            HelpName = "file",
+        };
+
         var command = new Command("patch",
             "Write an RFC 6902 JSON Patch that turns the left file into the right one. Of the match rules, only " +
             "ArrayKeys apply, to keep the patch small; ignore rules do not, and numbers compare by their text.")
         {
-            test,
+            test, outputFile,
         };
         compare.AddTo(command);
+        command.Validators.Add(r =>
+        {
+            if (r.GetValue(outputFile) is { } file && compare.InputPaths(r).Any(path => OutputFile.IsSame(file.FullName, path)))
+                r.AddError("--output cannot be one of the input files.");
+        });
         command.SetAction(parseResult =>
         {
-            var request = new PatchRequest(compare.GetRequest(parseResult), parseResult.GetValue(test));
+            var request = new PatchRequest(compare.GetRequest(parseResult), parseResult.GetValue(test),
+                parseResult.GetValue(outputFile)?.FullName);
             return PatchCommand.Run(request, new JsonFileLoader(), output, error);
         });
         return command;
@@ -270,6 +283,11 @@ public static class CliApp
                     r.AddError("--rules and --no-rules cannot be combined.");
             });
         }
+
+        /// <summary>The files given on the command line that the command reads: left, right and --rules.</summary>
+        public IEnumerable<string> InputPaths(CommandResult result) =>
+            new[] { result.GetValue(_left), result.GetValue(_right), result.GetValue(_rules) }
+                .OfType<FileInfo>().Select(file => file.FullName);
 
         public CompareRequest GetRequest(ParseResult parseResult) => new(
             parseResult.GetValue(_left)!.FullName,
