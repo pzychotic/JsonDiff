@@ -45,7 +45,7 @@ prints an RFC 6902 JSON Patch that turns the left file into the right one, exact
 | `-U`, `--context <lines>` | `diff` | Context lines (default `3`) |
 | `--changes` | `diff` | One line per change instead of hunks |
 | `--test` | `patch` | A `test` of the old value before every `remove` and `replace` |
-| `-o`, `--output <file>` | `apply` | Write the result to a file, in the target's style, instead of standard output |
+| `-o`, `--output <file>` | `patch`, `apply` | Write to a file instead of standard output; `apply` in the target's style |
 | `--check` | `apply` | Only check that the patch applies; write nothing |
 
 Exit code of `stats`, `diff` and `patch`: `0` identical, `1` different, `2` error. Of `apply`: `0` applied, `1` the
@@ -64,7 +64,7 @@ $.version changed: "1.0.0" → "1.1.0"  (source -3 +2)
 Generate a patch with tests of the old values, review it in the pull request, then apply it to the deployed file:
 
 ```
-jsondiff-cli patch config.json config-new.json --test > config.patch.json
+jsondiff-cli patch config.json config-new.json --test -o config.patch.json
 jsondiff-cli apply deployed/config.json config.patch.json -o deployed/config.json
 ```
 
@@ -77,6 +77,9 @@ deployed/config.json: patch[0] (test /version): expected "1.0.0", found "1.0.1"
 
 A patch that is not valid on its own (not an array, an unknown `op`, a `path` that is not a JSON Pointer) is an error,
 exit code `2`. A `test` compares numbers by value and objects regardless of member order.
+
+`patch -o` writes the patch as UTF-8 without escaping non-ASCII characters, with `\n` line endings on every system;
+`[]` for identical files, nothing on an error. It may not name the left, right or rules file.
 
 Use `-o` rather than redirecting standard output: `> config.json` empties the file before `apply` reads it. `-o` writes
 only when the whole patch applies, replacing the file at once, as UTF-8 in the target's line endings, indentation and

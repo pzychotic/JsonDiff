@@ -146,7 +146,7 @@ Run `jsondiff-cli <command> --help` for the options of each command.
 | `-U`, `--context <lines>` | `diff` | Context lines (default `3`) |
 | `--changes` | `diff` | One line per change instead of hunks |
 | `--test` | `patch` | A `test` of the old value before every `remove` and `replace` |
-| `-o`, `--output <file>` | `apply` | Write the result to a file, in the target's style, instead of standard output |
+| `-o`, `--output <file>` | `patch`, `apply` | Write to a file instead of standard output; `apply` in the target's style |
 | `--check` | `apply` | Only check that the patch applies; write nothing |
 
 Exit code of `stats`, `diff` and `patch`: `0` identical, `1` different, `2` error. Of `apply`: `0` applied, `1` the
@@ -155,7 +155,7 @@ patch does not apply, `2` error.
 #### Output
 
 Output to a file or pipe is UTF-8 without a BOM. The JSON output escapes all non-ASCII characters as `\uXXXX`;
-only `apply -o` writes them as they are.
+only `-o` writes them as they are.
 
 Each change is described by its location, JSONPath style, and its values. Array elements matched by a match rule are
 named by their key, e.g. `$.items[id=42]`, and an element at different positions on the two sides as `$.tags[2→3]`:
@@ -217,6 +217,12 @@ not apply, and numbers compare by their text. Paths are JSON Pointers with expli
 as the operations before it left it. With `--test`, every `remove` and `replace` is preceded by a `test` of the old
 value, so the patch fails on any other file. Identical files give `[]` and exit code `0`.
 
+The patch goes to standard output, with non-ASCII characters escaped. `-o` writes it to a file instead, as JSON
+Patch files should be: UTF-8 without a BOM, non-ASCII characters as they are, indented by two spaces, with `\n` line
+endings and a final newline on every system. Like redirecting, it writes `[]` for identical files, so no stale patch is
+left behind, but nothing at all on an error, and it replaces the file at once. It may not name the left, right or
+rules file.
+
 ```json
 [
   { "op": "replace", "path": "/version", "value": "1.1.0" },
@@ -234,7 +240,7 @@ standard input. Together with `patch --test`, this closes the loop in CI: genera
 request, apply it to the deployed file, where the tests make it fail if that file has changed since.
 
 ```
-jsondiff-cli patch config.json config-new.json --test > config.patch.json
+jsondiff-cli patch config.json config-new.json --test -o config.patch.json
 jsondiff-cli apply deployed/config.json config.patch.json -o deployed/config.json
 ```
 
