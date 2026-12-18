@@ -20,7 +20,11 @@ dotnet tool install jsondiff-cli
 ```
 
 and run `dotnet tool restore` after cloning, then `dotnet jsondiff-cli …`. With the .NET 10 SDK, `dnx jsondiff-cli …`
-runs it without installing.
+runs it without installing; options that `dnx` has itself, such as `--version` and `--help`, need a `--` first:
+`dnx jsondiff-cli -- --help`.
+
+For AI coding agents, the repository has a skill that covers installing, comparing, patching and CI:
+`npx skills add pzychotic/JsonDiff`.
 
 ## Usage
 
@@ -59,6 +63,13 @@ $.license added: "MIT"  (source -- +18)
 $.version changed: "1.0.0" → "1.1.0"  (source -3 +2)
 ```
 
+Each change is a location, JSONPath style, and its values: `changed`, `type changed`, `added` (only on the right) or
+`removed` (only on the left). An element at different positions on the two sides is named `$.tags[2→3]`, one paired
+by a match rule by its key, e.g. `$.items[id=42]`. `(source -L +R)` gives the lines in the files as written, `--` for
+the side without the value. Objects and arrays are summarised as `{…} (5 members)` and `[…] (3 items)`.
+
+Input files may have comments and trailing commas.
+
 ## Patch and apply in CI
 
 Generate a patch with tests of the old values, review it in the pull request, then apply it to the deployed file:
@@ -89,8 +100,36 @@ byte order mark. Comments in the target are not kept; if nothing changes, `-o` o
 ## Match rules
 
 Match rules pair array objects by key values, so reordered items still line up, and ignore members or whole elements.
-Without `--rules`, the CLI reads `MatchRules.json` from the JsonDiff folder in the user's application data:
-`%APPDATA%\JsonDiff` on Windows, `~/.config/JsonDiff` on Linux and macOS. In CI, pass the file with `--rules`.
+```jsonc
+{
+  "ArrayKeys": [
+    // Pair array objects by these values; "When" limits the rule to matching objects.
+    { "When": { "Type": ["Sensor", "Camera"] }, "Key": ["Type", "Fields[Name=Id].Value"] },
+    { "Key": ["Type", "Name"] }
+  ],
+  "IgnoreKeys": [
+    "Timestamp",                                              // in every object
+    { "When": { "Type": "Sensor" }, "Keys": ["Revision"] }    // only in matching objects
+  ],
+  "IgnoreElements": [
+    { "When": { "Type": "Scratch" } }                         // whole array elements
+  ]
+}
+```
 
-The rules format and the JSON output are described in the
-[JsonDiff README](https://github.com/pzychotic/JsonDiff#match-rules).
+- `ArrayKeys`: objects with equal key values are paired; without a rule, array elements are aligned by content. For
+  each object the first rule that applies wins; a rule without `When` applies to objects that have one of its keys.
+- `IgnoreKeys`: a property name, ignored in every object at any depth, or `Keys` ignored only where `When` holds.
+- `IgnoreElements`: array elements, at any depth, where `When` holds.
+- Paths are property names separated by dots; `[field=value]` selects the array element whose `field` is the string
+  `value`. A condition is `path: value` or `path: [alternatives]`; all of a rule's conditions must hold.
+- Rules apply by name and values, wherever an object is, not by its location in the document.
+
+Ignored content never counts as a difference. All sections are optional, and comments and trailing commas are allowed.
+
+Without `--rules`, the CLI reads `MatchRules.json` from the JsonDiff folder in the user's application data:
+`%APPDATA%\JsonDiff` on Windows, `~/.config/JsonDiff` on Linux and macOS, so results can differ between machines.
+In scripts and CI, pass `--rules` or `--no-rules`.
+
+The JSON output of `stats` and `diff` is described in the
+[JsonDiff README](https://github.com/pzychotic/JsonDiff#output).
