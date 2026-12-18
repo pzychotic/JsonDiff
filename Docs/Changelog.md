@@ -7,11 +7,11 @@ title: Changelog
 
 All notable changes to JsonDiff are documented in this file.
 
-## Unreleased
+## v0.11.0 - 2026-12-18
 
 ### User-Visible Changes
 
-- CLI: `patch` command writes an RFC 6902 JSON Patch that turns the left file into the right one; only the `ArrayKeys` match rules apply
+- CLI: `patch` command writes an RFC 6902 JSON Patch
 - CLI: `apply` command applies an RFC 6902 JSON Patch to a file, all or nothing
 - App: review an RFC 6902 JSON Patch as a diff of the left file and the patched result
 
