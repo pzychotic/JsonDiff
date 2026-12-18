@@ -40,6 +40,15 @@ public class JsonPatchApplierTests
     [TestCase("""{"a":1,"b":2}""", """[{"op":"move","from":"/a","path":"/a"}]""", """{"a":1,"b":2}""")]
     [TestCase("""[1,2,3,4]""", """[{"op":"move","from":"/0","path":"/3"}]""", """[2,3,4,1]""")]
     [TestCase("""{"a":{"x":1},"b":[]}""", """[{"op":"copy","from":"/a","path":"/b/0"},{"op":"replace","path":"/b/0/x","value":2}]""", """{"a":{"x":1},"b":[{"x":2}]}""")]
+    // Where JsonPatch.Net departs from RFC 6902: copy and move are an add of the value at from (sections 4.4, 4.5), so
+    // they may take the whole document, or replace it, and a copy onto its own array index inserts a second element.
+    [TestCase("""{"a":1}""", """[{"op":"copy","from":"","path":"/b"}]""", """{"a":1,"b":{"a":1}}""")]
+    [TestCase("""{"a":[1]}""", """[{"op":"copy","from":"/a","path":""}]""", """[1]""")]
+    [TestCase("""{"a":[1]}""", """[{"op":"move","from":"/a","path":""}]""", """[1]""")]
+    [TestCase("""[2,0,1]""", """[{"op":"copy","from":"/1","path":"/1"}]""", """[2,0,0,1]""")]
+    [TestCase("""{"a":1}""", """[{"op":"copy","from":"/a","path":"/a"}]""", """{"a":1}""")]
+    // A move removes first, then adds: the target is resolved in the array without the moved element.
+    [TestCase("""["a","b",{"x":1}]""", """[{"op":"move","from":"/0","path":"/1/y"}]""", """["b",{"x":1,"y":"a"}]""")]
     [TestCase("""{"a":[1]}""", """[{"op":"test","path":"/a","value":[1]}]""", """{"a":[1]}""")]
     [TestCase("""{"a":1}""", "[]", """{"a":1}""")]
     public void Apply_Operation_GivesTheExpectedDocument(string document, string patch, string expected)
@@ -96,6 +105,11 @@ public class JsonPatchApplierTests
     [TestCase("""{"a":{"b":1}}""", """[{"op":"move","from":"/a","path":"/a/b/c"}]""", "/a cannot be moved into its own child")]
     [TestCase("""{"a":1}""", """[{"op":"move","from":"/x","path":"/y"}]""", "/x does not exist")]
     [TestCase("""{"a":1}""", """[{"op":"copy","from":"/x","path":"/y"}]""", "/x does not exist")]
+    [TestCase("""{"a":1}""", """[{"op":"copy","from":"/x","path":"/x"}]""", "/x does not exist")]
+    [TestCase("""{"a":1}""", """[{"op":"move","from":"","path":"/b"}]""", "the document cannot be moved into its own child")]
+    [TestCase("""{"a":1}""", """[{"op":"move","from":"/x","path":"/x"}]""", "/x does not exist")]
+    [TestCase("""[1,{"a":[]},null]""", """[{"op":"move","from":"/0","path":"/1/b"}]""", "/1 is null, not an object or array")]
+    [TestCase("""[1]""", """[{"op":"replace","path":"/-","value":2}]""", "/- does not exist: - is past the last element")]
     [TestCase("""{"a":1}""", """[{"op":"remove","path":""}]""", "the whole document cannot be removed")]
     [TestCase("""{"a":"1.0.1"}""", """[{"op":"test","path":"/a","value":"1.0.0"}]""", "expected \"1.0.0\", found \"1.0.1\"")]
     [TestCase("""{"a":1}""", """[{"op":"test","path":"/b","value":1}]""", "/b does not exist")]

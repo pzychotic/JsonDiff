@@ -243,6 +243,7 @@ checks that the patch applies, with the same exit codes, and writes nothing.
 - `Source/JsonDiff.Cli`: the command line tool.
 - `Tests/JsonDiff.Core.Tests`: tests for the diff engine and the CLI; plain `net10.0`, run on Windows, Linux and macOS.
 - `Tests/JsonDiff.Tests`: tests for the WPF app.
+- `Tests/Data`: test data, e.g. the RFC 6902 examples.
 
 ## Build
 

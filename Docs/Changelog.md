@@ -19,6 +19,7 @@ All notable changes to JsonDiff are documented in this file.
 - Core: `JsonPatchBuilder` builds the patch
 - Core: `JsonPatchApplier` applies the patch
 - Tests: apply patch with JsonPatch.Net to samples, focused cases and random document pairs
+- Tests: RFC 6902 Appendix A examples and random patches checked against JsonPatch.Net
 
 ## v0.10.1 - 2026-12-17
 
