@@ -6,9 +6,14 @@ using JsonDiff.Cli;
 var output = Console.IsOutputRedirected
     ? new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false))
     : Console.Out;
+
+// Likewise, input from a file or pipe (apply's patch -) is read as UTF-8, or as the encoding its BOM names.
+var input = Console.IsInputRedirected
+    ? new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false))
+    : Console.In;
 try
 {
-    return CliApp.Run(args, output, Console.Error);
+    return CliApp.Run(args, output, Console.Error, input);
 }
 finally
 {

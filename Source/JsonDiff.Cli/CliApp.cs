@@ -16,7 +16,8 @@ public static class CliApp
     /// culture, as the GUI does, so help and output read the same on every machine; the thread's culture is restored
     /// afterwards.
     /// </summary>
-    public static int Run(string[] args, TextWriter output, TextWriter error)
+    /// <param name="input">Standard input, for <c>apply</c>'s patch <c>-</c>; none (empty) when null.</param>
+    public static int Run(string[] args, TextWriter output, TextWriter error, TextReader? input = null)
     {
         var thread = Thread.CurrentThread;
         var (culture, uiCulture) = (thread.CurrentCulture, thread.CurrentUICulture);
@@ -24,7 +25,7 @@ public static class CliApp
         thread.CurrentUICulture = CultureInfo.InvariantCulture;
         try
         {
-            return RunInvariant(args, output, error);
+            return RunInvariant(args, input ?? TextReader.Null, output, error);
         }
         finally
         {
@@ -33,9 +34,9 @@ public static class CliApp
         }
     }
 
-    private static int RunInvariant(string[] args, TextWriter output, TextWriter error)
+    private static int RunInvariant(string[] args, TextReader input, TextWriter output, TextWriter error)
     {
-        var result = BuildRootCommand(output, error).Parse(args);
+        var result = BuildRootCommand(input, output, error).Parse(args);
         var config = new InvocationConfiguration { Output = output, Error = error };
 
         // System.CommandLine reports parse errors with exit code 1, which here means "different".
@@ -53,13 +54,15 @@ public static class CliApp
     private static bool IsHelpOrVersion(ParseResult result) =>
         result.Tokens.Any(t => t.Value is "--help" or "-h" or "-?" or "--version");
 
-    private static RootCommand BuildRootCommand(TextWriter output, TextWriter error)
+    private static RootCommand BuildRootCommand(TextReader input, TextWriter output, TextWriter error)
     {
         var root = new RootCommand(
-            "Compare two JSON files structurally. Exit code: 0 identical, 1 different, 2 error.");
+            "Compare two JSON files structurally, and write and apply RFC 6902 JSON Patches. Exit code of stats, " +
+            "diff and patch: 0 identical, 1 different, 2 error; of apply: 0 applied, 1 does not apply, 2 error.");
         root.Subcommands.Add(BuildStatsCommand(output, error));
         root.Subcommands.Add(BuildDiffCommand(output, error));
         root.Subcommands.Add(BuildPatchCommand(output, error));
+        root.Subcommands.Add(BuildApplyCommand(input, output, error));
 
         // The help option is recursive: the same action serves the commands' help, which lists their options.
         var help = root.Options.OfType<HelpOption>().Single();
@@ -165,6 +168,51 @@ public static class CliApp
         {
             var request = new PatchRequest(compare.GetRequest(parseResult), parseResult.GetValue(test));
             return PatchCommand.Run(request, new JsonFileLoader(), output, error);
+        });
+        return command;
+    }
+
+    private static Command BuildApplyCommand(TextReader input, TextWriter output, TextWriter error)
+    {
+        var target = new Argument<FileInfo>("target") { Description = "The JSON file to patch." }.AcceptExistingOnly();
+        var patch = new Argument<string>("patch")
+        {
+            Description = $"The RFC 6902 JSON Patch file; {ApplyRequest.Stdin} to read it from standard input.",
+        };
+        patch.Validators.Add(r =>
+        {
+            var path = r.GetValueOrDefault<string>();
+            if (path != ApplyRequest.Stdin && !File.Exists(path))
+                r.AddError($"File does not exist: '{path}'.");
+        });
+        var outputFile = new Option<FileInfo>("--output", "-o")
+        {
+            Description = "Write the result to this file instead of standard output, only if the whole patch applies: " +
+                          "UTF-8, in the target's line endings and indentation. May be the target itself, which is " +
+                          "left untouched if nothing changes.",
+            HelpName = "file",
+        };
+        var check = new Option<bool>("--check")
+        {
+            Description = "Only check that the patch applies; write nothing.",
+        };
+
+        var command = new Command("apply",
+            "Apply an RFC 6902 JSON Patch to a JSON file, all or nothing, and write the result. Exit code: 0 applied, " +
+            "1 does not apply (a failed test, a missing path), 2 error (a malformed patch included).")
+        {
+            target, patch, outputFile, check,
+        };
+        command.Validators.Add(r =>
+        {
+            if (r.GetResult(outputFile) is not null && r.GetValue(check))
+                r.AddError("--output and --check cannot be combined.");
+        });
+        command.SetAction(parseResult =>
+        {
+            var request = new ApplyRequest(parseResult.GetValue(target)!.FullName, parseResult.GetValue(patch)!,
+                parseResult.GetValue(outputFile)?.FullName, parseResult.GetValue(check));
+            return ApplyCommand.Run(request, input, output, error);
         });
         return command;
     }
