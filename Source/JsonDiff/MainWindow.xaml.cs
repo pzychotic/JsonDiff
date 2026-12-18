@@ -48,8 +48,7 @@ public partial class MainWindow : Window
         Loaded -= OnLoaded;
         // Loaded rather than the constructor, so load errors are shown with the window as their owner.
         _viewModel.LoadMatchRules();
-        if (_startupFiles.Count > 0)
-            _viewModel.LoadFiles(_startupFiles);
+        _viewModel.Start(StartupArguments.Parse(_startupFiles));
     }
 
     protected override void OnSourceInitialized(EventArgs e)

@@ -14,6 +14,9 @@ public sealed record ParsedJson(JsonNode? Root, SourceLines Lines)
     {
         var bytes = Encoding.UTF8.GetBytes(text);
         var root = JsonNode.Parse(bytes, documentOptions: JsonFileLoader.DocumentOptions);
-        return new ParsedJson(root, SourceLines.Read(bytes, root, JsonFileLoader.DocumentOptions));
+        return new ParsedJson(root, SourceLines.Read(bytes, root, JsonFileLoader.DocumentOptions)) { Text = text };
     }
+
+    /// <summary>The text the document was parsed from, or null for a document built in memory.</summary>
+    public string? Text { get; init; }
 }

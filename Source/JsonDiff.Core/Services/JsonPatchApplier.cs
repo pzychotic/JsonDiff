@@ -74,6 +74,20 @@ public static class JsonPatchApplier
         return root;
     }
 
+    /// <summary>
+    /// Applies <paramref name="patch"/> to <paramref name="document"/> and returns the result as text in the document's
+    /// layout (see <see cref="JsonTextStyle"/>), parsed again, so its source lines are those of that text: the text
+    /// <c>jsondiff apply</c> writes to a file.
+    /// </summary>
+    /// <exception cref="JsonPatchFormatException">An operation's path or from is not a valid JSON Pointer.</exception>
+    /// <exception cref="JsonPatchApplyException">An operation cannot be applied.</exception>
+    public static ParsedJson Apply(ParsedJson document, IReadOnlyList<JsonPatchOperation> patch)
+    {
+        var root = Apply(document.Root, patch);
+        var style = document.Text is { } text ? JsonTextStyle.Of(text) : new JsonTextStyle("\n", false, (' ', 2));
+        return ParsedJson.Parse(style.Format(root));
+    }
+
     private static JsonPatchOperation ParseOperation(int index, JsonNode? node)
     {
         if (node is not JsonObject json)
