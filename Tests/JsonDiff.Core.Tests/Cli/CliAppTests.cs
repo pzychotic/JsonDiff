@@ -514,6 +514,288 @@ public class CliAppTests
         });
     }
 
+    // --- apply ---------------------------------------------------------------
+
+    private static (int ExitCode, string Output, string Error) RunWithInput(string input, params string[] args)
+    {
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var exitCode = CliApp.Run(args, output, error, new StringReader(input));
+        return (exitCode, output.ToString(), error.ToString());
+    }
+
+    [Test]
+    public void Apply_PatchFromPatchCommand_GivesTheRightFile()
+    {
+        var patch = Run("patch", Sample("package-left.json"), Sample("package-right.json"), "--no-rules", "--test").Output;
+        WithFiles([patch], files =>
+        {
+            var (exitCode, output, error) = Run("apply", Sample("package-left.json"), files[0]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Applied), error);
+                Assert.That(error, Is.Empty);
+                Assert.That(JsonNode.DeepEquals(JsonNode.Parse(output),
+                    JsonNode.Parse(File.ReadAllText(Sample("package-right.json")))), Is.True);
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_PatchFromStdin_GivesThePatchedDocument()
+    {
+        WithFiles(["""{"a":1}"""], files =>
+        {
+            var (exitCode, output, _) = RunWithInput("""[{"op":"add","path":"/b","value":2}]""", "apply", files[0], "-");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Applied));
+                Assert.That(JsonNode.Parse(output)!.ToJsonString(), Is.EqualTo("""{"a":1,"b":2}"""));
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_Stdout_EscapesNonAsciiAndKeepsMemberNames()
+    {
+        WithFiles(["""{"FooBar":"x"}""", """[{"op":"replace","path":"/FooBar","value":"Größe"}]"""], files =>
+        {
+            var (_, output, _) = Run("apply", files[0], files[1]);
+
+            Assert.That(output, Does.Contain("\"FooBar\": \"Gr\\u00f6\\u00dfe\""));
+        });
+    }
+
+    [Test]
+    public void Apply_FailedTest_ExitsWithOneAndNamesTheOperation()
+    {
+        WithFiles(["""{"version":"1.0.1"}""", """[{"op":"test","path":"/version","value":"1.0.0"},{"op":"remove","path":"/version"}]"""], files =>
+        {
+            var (exitCode, output, error) = Run("apply", files[0], files[1]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.NotApplied));
+                Assert.That(output, Is.Empty);
+                Assert.That(error.Trim(), Is.EqualTo(
+                    $"{files[0]}: patch[0] (test /version): expected \"1.0.0\", found \"1.0.1\""));
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_MissingPath_ExitsWithOne()
+    {
+        WithFiles(["""{"a":1}""", """[{"op":"remove","path":"/b"}]"""], files =>
+        {
+            var (exitCode, output, error) = Run("apply", files[0], files[1]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.NotApplied));
+                Assert.That(output, Is.Empty);
+                Assert.That(error, Does.Contain("/b does not exist"));
+            });
+        });
+    }
+
+    [TestCase("""{"op":"remove","path":"/a"}""", "must be an array")]
+    [TestCase("""[{"op":"delete","path":"/a"}]""", "patch[0]: unknown op \"delete\"")]
+    [TestCase("""[{"op":"remove","path":"a"}]""", "is not a JSON Pointer")]
+    [TestCase("[ not json", "")]
+    public void Apply_MalformedPatch_ExitsWithTwoAndNamesTheFile(string patch, string message)
+    {
+        WithFiles(["""{"a":1}""", patch], files =>
+        {
+            var (exitCode, output, error) = Run("apply", files[0], files[1]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Error));
+                Assert.That(output, Is.Empty);
+                Assert.That(error, Does.StartWith(files[1] + ": ").And.Contain(message));
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_PatchWithComments_IsReadLeniently()
+    {
+        WithFiles(["""{"a":1}""", "[\n  // bump\n  {\"op\":\"replace\",\"path\":\"/a\",\"value\":2},\n]"], files =>
+        {
+            Assert.That(Run("apply", files[0], files[1]).ExitCode, Is.EqualTo(ExitCodes.Applied));
+        });
+    }
+
+    [Test]
+    public void Apply_InvalidTarget_ExitsWithTwoAndNamesTheFile()
+    {
+        WithFiles(["{ not json", "[]"], files =>
+        {
+            var (exitCode, _, error) = Run("apply", files[0], files[1]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Error));
+                Assert.That(error, Does.Contain(files[0]));
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_MissingPatchFile_ExitsWithTwo()
+    {
+        var (exitCode, output, error) = Run("apply", Sample("items-left.json"), "does-not-exist.json");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ExitCodes.Error));
+            Assert.That(output, Is.Empty);
+            Assert.That(error, Does.Contain("does-not-exist.json"));
+        });
+    }
+
+    [TestCase("""[{"op":"test","path":"/a","value":1.0}]""", ExitCodes.Applied)]
+    [TestCase("""[{"op":"test","path":"/a","value":2}]""", ExitCodes.NotApplied)]
+    public void Apply_Check_PrintsNothing(string patch, int expected)
+    {
+        WithFiles(["""{"a":1}""", patch], files =>
+        {
+            var (exitCode, output, _) = Run("apply", files[0], files[1], "--check");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(expected));
+                Assert.That(output, Is.Empty);
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_CheckWithOutput_IsAnError()
+    {
+        WithFiles(["""{"a":1}""", "[]"], files =>
+        {
+            var (exitCode, _, error) = Run("apply", files[0], files[1], "--check", "-o", files[0]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Error));
+                Assert.That(error, Does.Contain("--output and --check cannot be combined."));
+            });
+        });
+    }
+
+    private const string ReplaceA = """[{"op":"replace","path":"/a","value":"ö"},{"op":"add","path":"/c","value":[1]}]""";
+
+    [TestCase("{\r\n    \"a\": 1,\r\n    \"b\": {\r\n        \"x\": true\r\n    }\r\n}\r\n",
+              "{\r\n    \"a\": \"ö\",\r\n    \"b\": {\r\n        \"x\": true\r\n    },\r\n    \"c\": [\r\n        1\r\n    ]\r\n}\r\n")]
+    [TestCase("{\n\t\"a\": 1,\n\t\"b\": {}\n}", "{\n\t\"a\": \"ö\",\n\t\"b\": {},\n\t\"c\": [\n\t\t1\n\t]\n}")]
+    [TestCase("{\"a\":1,\"b\":{}}\n", "{\"a\":\"ö\",\"b\":{},\"c\":[1]}\n")]
+    [TestCase("{\n\"a\": 1,\n\"b\": {}\n}\n", "{\n  \"a\": \"ö\",\n  \"b\": {},\n  \"c\": [\n    1\n  ]\n}\n")]
+    public void Apply_Output_WritesInTheTargetsStyle(string target, string expected)
+    {
+        WithFiles([target, ReplaceA], files =>
+        {
+            var (exitCode, output, error) = Run("apply", files[0], files[1], "-o", files[0]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Applied), error);
+                Assert.That(output, Is.Empty);
+                Assert.That(File.ReadAllText(files[0]), Is.EqualTo(expected));
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_Output_KeepsTheBom()
+    {
+        WithFiles(["{}", """[{"op":"add","path":"/a","value":"ö"}]"""], files =>
+        {
+            File.WriteAllText(files[0], "{}", new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+            Run("apply", files[0], files[1], "-o", files[0]);
+
+            Assert.That(File.ReadAllBytes(files[0]),
+                Is.EqualTo((byte[])[0xEF, 0xBB, 0xBF, .. System.Text.Encoding.UTF8.GetBytes("""{"a":"ö"}""")]));
+        });
+    }
+
+    [Test]
+    public void Apply_OutputOnFailure_WritesNothing()
+    {
+        const string target = "{ \"a\": 1 }";
+        WithFiles([target, """[{"op":"replace","path":"/a","value":2},{"op":"remove","path":"/x"}]"""], files =>
+        {
+            var (exitCode, _, _) = Run("apply", files[0], files[1], "-o", files[0]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.NotApplied));
+                Assert.That(File.ReadAllText(files[0]), Is.EqualTo(target));
+                Assert.That(Directory.GetFiles(Path.GetDirectoryName(files[0])!, $".{Path.GetFileName(files[0])}.*"), Is.Empty);
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_OutputToTheTarget_UnchangedDocument_LeavesTheFileUntouched()
+    {
+        const string target = "{\n  // keep me\n  \"a\": 1,\n}\n";
+        WithFiles([target, """[{"op":"test","path":"/a","value":1},{"op":"move","from":"/a","path":"/a"}]"""], files =>
+        {
+            var (exitCode, _, _) = Run("apply", files[0], files[1], "-o", files[0]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Applied));
+                Assert.That(File.ReadAllText(files[0]), Is.EqualTo(target));
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_OutputToTheTarget_NumberTextChange_IsWritten()
+    {
+        WithFiles(["""{"a":1}""", """[{"op":"replace","path":"/a","value":1.0}]"""], files =>
+        {
+            Run("apply", files[0], files[1], "-o", files[0]);
+
+            Assert.That(File.ReadAllText(files[0]), Is.EqualTo("""{"a":1.0}"""));
+        });
+    }
+
+    [Test]
+    public void Apply_OutputToAnotherFile_OverwritesItInTheTargetsStyle()
+    {
+        WithFiles(["{\n    \"a\": 1\n}\n", "[]", "old content"], files =>
+        {
+            var (exitCode, _, _) = Run("apply", files[0], files[1], "-o", files[2]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Applied));
+                Assert.That(File.ReadAllText(files[2]), Is.EqualTo("{\n    \"a\": 1\n}\n"));
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_Help_ListsItsOptionsAndExitCodes()
+    {
+        var (exitCode, output, _) = Run("apply", "--help");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ExitCodes.Identical));
+            Assert.That(output, Does.Contain("--output").And.Contain("--check").And.Contain("1 does not apply"));
+            Assert.That(output, Does.Not.Contain("--rules"));
+        });
+    }
+
     [Test]
     public void Help_ExitsWithZero()
     {

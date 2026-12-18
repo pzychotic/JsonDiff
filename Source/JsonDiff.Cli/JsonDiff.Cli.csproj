@@ -20,7 +20,7 @@
     <PackageId>jsondiff-cli</PackageId>
     <Title>JsonDiff CLI</Title>
     <Authors>pzychotic</Authors>
-    <Description>Structural diff of two JSON files for scripts and CI: difference stats, a unified diff of the pretty-printed files, one line per change, JSON, or an RFC 6902 JSON Patch. Match rules pair array elements by key and ignore members.</Description>
+    <Description>Structural diff of two JSON files for scripts and CI: difference stats, a unified diff of the pretty-printed files, one line per change, JSON, or an RFC 6902 JSON Patch, and applies JSON Patches to files. Match rules pair array elements by key and ignore members.</Description>
     <PackageTags>json;diff;compare;cli;dotnet-tool</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://pzychotic.github.io/JsonDiff/</PackageProjectUrl>

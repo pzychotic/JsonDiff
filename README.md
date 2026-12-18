@@ -24,7 +24,7 @@ See the [Changelog](Docs/Changelog.md) for release notes.
 - Overview bar showing all differences at a glance; click or drag to scroll
 - Source line numbers of the file as written, or of the pretty-printed view
 - Light, Dark and System themes
-- `jsondiff-cli` for scripts and CI: stats, unified diff, one line per change, JSON, or an RFC 6902 JSON Patch
+- `jsondiff-cli` for scripts and CI: stats, unified diff, one line per change, JSON; writes and applies RFC 6902 JSON Patches
 
 ## Installation
 
@@ -109,28 +109,34 @@ Ignored content is shown dimmed and never counts as a difference.
 jsondiff-cli stats left.json right.json [options]
 jsondiff-cli diff  left.json right.json [options]
 jsondiff-cli patch left.json right.json [options]
+jsondiff-cli apply target.json patch.json [options]
 ```
 
 `stats` prints the number of differences by kind; `diff` prints a unified diff of the pretty-printed files; `patch`
-prints a [JSON Patch](#json-patch) that turns the left file into the right one.
+prints a [JSON Patch](#json-patch) that turns the left file into the right one; `apply` [applies](#applying-a-patch)
+a JSON Patch to a file.
 Run `jsondiff-cli <command> --help` for the options of each command.
 
 | Option | Commands | Description |
 | --- | --- | --- |
-| `-r`, `--rules <file>` | all | Match rules file (default: as for the GUI); `patch` uses only its `ArrayKeys` |
-| `--no-rules` | all | Ignore all match rules |
+| `-r`, `--rules <file>` | `stats`, `diff`, `patch` | Match rules file (default: as for the GUI); `patch` uses only its `ArrayKeys` |
+| `--no-rules` | `stats`, `diff`, `patch` | Ignore all match rules |
 | `-n`, `--compare-numbers` | `stats`, `diff` | Compare numbers by value |
 | `-t`, `--tolerance <value>` | `stats`, `diff` | Tolerance for `--compare-numbers` (default `0.0005`) |
 | `--json` | `stats`, `diff` | Machine-readable JSON output |
 | `-U`, `--context <lines>` | `diff` | Context lines (default `3`) |
 | `--changes` | `diff` | One line per change instead of hunks |
 | `--test` | `patch` | A `test` of the old value before every `remove` and `replace` |
+| `-o`, `--output <file>` | `apply` | Write the result to a file, in the target's style, instead of standard output |
+| `--check` | `apply` | Only check that the patch applies; write nothing |
 
-Exit code `0` means identical, `1` different, `2` error.
+Exit code of `stats`, `diff` and `patch`: `0` identical, `1` different, `2` error. Of `apply`: `0` applied, `1` the
+patch does not apply, `2` error.
 
 #### Output
 
-Output to a file or pipe is UTF-8 without a BOM. The JSON output escapes all non-ASCII characters as `\uXXXX`.
+Output to a file or pipe is UTF-8 without a BOM. The JSON output escapes all non-ASCII characters as `\uXXXX`;
+only `apply -o` writes them as they are.
 
 Each change is described by its location, JSONPath style, and its values. Array elements matched by a match rule are
 named by their key, e.g. `$.items[id=42]`, and an element at different positions on the two sides as `$.tags[2→3]`:
@@ -200,6 +206,35 @@ value, so the patch fails on any other file. Identical files give `[]` and exit 
   { "op": "remove", "path": "/legacy" }
 ]
 ```
+
+#### Applying a patch
+
+`apply` applies an RFC 6902 JSON Patch to a file: all six operations, `add`, `remove`, `replace`, `move`, `copy` and
+`test`, from `patch` or any other tool. The patch file may have comments and trailing commas; `-` reads it from
+standard input. Together with `patch --test`, this closes the loop in CI: generate the patch, review it in the pull
+request, apply it to the deployed file, where the tests make it fail if that file has changed since.
+
+```
+jsondiff-cli patch config.json config-new.json --test > config.patch.json
+jsondiff-cli apply deployed/config.json config.patch.json -o deployed/config.json
+```
+
+The patch applies all or nothing: if one operation does not fit, nothing is written, and the error names the
+operation by its zero-based index, e.g. `patch[3] (test /version): expected "1.0.0", found "1.0.1"`. Exit code `1` means
+the patch does not fit this file: a failed `test`, a missing path or array index, a `move` into its own child. Exit
+code `2` means an error, including a patch that is not valid on its own: not an array, an unknown `op`, a missing
+`path` or `value`, a `path` that is not a JSON Pointer.
+
+A `test` compares as RFC 6902 says: numbers by value (`1.0` equals `1`), objects regardless of member order. A replaced
+member keeps its place in its object; added, moved and copied members go at the end.
+
+The result goes to standard output, as JSON output always does, with non-ASCII characters escaped. To update a file,
+use `-o` rather than redirecting: `> config.json` would empty the file before `apply` reads it, and Windows PowerShell
+re-encodes what it redirects. `-o` writes only when the whole patch applies, by replacing the file at once, and may
+name the target itself. It writes UTF-8 without escaping, in the style of the target: its line endings, trailing
+newline, byte order mark and indentation, or on one line if the target is. Comments and other formatting of the target
+are not kept, so if the document does not change, `-o` onto the target leaves the file untouched. `--check` only
+checks that the patch applies, with the same exit codes, and writes nothing.
 
 ## Project layout
 

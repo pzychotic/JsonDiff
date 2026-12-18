@@ -12,10 +12,12 @@ All notable changes to JsonDiff are documented in this file.
 ### User-Visible Changes
 
 - CLI: `patch` command writes an RFC 6902 JSON Patch that turns the left file into the right one; only the `ArrayKeys` match rules apply
+- CLI: `apply` command applies an RFC 6902 JSON Patch to a file, all or nothing
 
 ### Internal Changes
 
 - Core: `JsonPatchBuilder` builds the patch
+- Core: `JsonPatchApplier` applies the patch
 - Tests: apply patch with JsonPatch.Net to samples, focused cases and random document pairs
 
 ## v0.10.1 - 2026-12-17
