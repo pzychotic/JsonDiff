@@ -23,6 +23,7 @@ See the [Changelog](Docs/Changelog.md) for release notes.
 - Changes-only view that folds unchanged lines, with adjustable context
 - Overview bar showing all differences at a glance; click or drag to scroll
 - Source line numbers of the file as written, or of the pretty-printed view
+- Patch review: an RFC 6902 JSON Patch applied to the left file in memory, shown as a diff
 - Light, Dark and System themes
 - `jsondiff-cli` for scripts and CI: stats, unified diff, one line per change, JSON; writes and applies RFC 6902 JSON Patches
 
@@ -72,10 +73,28 @@ View options and the theme are remembered between runs.
 | --- | --- |
 | <kbd>Ctrl</kbd>+<kbd>1</kbd> | Open the left file |
 | <kbd>Ctrl</kbd>+<kbd>2</kbd> | Open the right file |
+| <kbd>Ctrl</kbd>+<kbd>3</kbd> | Apply a JSON Patch to the left file and show the result on the right |
 | <kbd>F5</kbd> | Reload both files and the match rules |
 | <kbd>F8</kbd> / <kbd>Shift</kbd>+<kbd>F8</kbd> | Next / previous difference |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Find |
 | <kbd>F3</kbd> / <kbd>Shift</kbd>+<kbd>F3</kbd> | Find next / previous |
+
+### Reviewing a Patch
+
+The app also shows what an RFC 6902 JSON Patch does, which is easier to read than its operations, whether it comes
+from `jsondiff-cli patch`, `kubectl patch --type json` or ASP.NET Core's `JsonPatchDocument`. Open the file it applies
+to on the left, then *File ▸ Apply Patch…* (<kbd>Ctrl</kbd>+<kbd>3</kbd>), or run
+`JsonDiff.exe left.json --patch patch.json`. The patch is applied in memory, never written, and the right pane, headed
+`left.json + patch.json`, shows the result laid out as `jsondiff-cli apply -o` would write it, so its source line numbers
+are those of that file. The status bar adds the number of operations and of `test`s, which pass or the patch does not
+apply.
+
+The diff shows what the patch changes, not how: a `move` shows as a removal and an addition, a `test` or a `copy` whose
+value is already there shows nothing. The match rules apply as in any comparison. If the patch does not apply, an
+error names the operation as `apply` does, and the right pane stays empty. <kbd>F5</kbd> reads the file and the patch
+again, opening another left file applies the patch to it, and opening a right file ends the review. Only RFC 6902
+patches are read: not JSON Merge Patches (RFC 7396) or Kubernetes' strategic merge patches. To write the result to a
+file, use `jsondiff-cli apply`.
 
 ### Match Rules
 

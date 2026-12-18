@@ -34,7 +34,7 @@ public partial class App : Application
         _themes = new ThemeService(this);
         _themes.Apply(settings.Theme ?? AppTheme.System);
 
-        // Command line: JsonDiff.exe [left.json [right.json]]
+        // Command line: see StartupArguments
         var window = new MainWindow(settingsService, _themes, settings, e.Args);
         window.Show();
     }

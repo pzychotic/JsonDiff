@@ -166,10 +166,96 @@ public partial class MainViewModel : ObservableObject
     public void LoadFiles(IReadOnlyList<string> paths)
     {
         if (paths.Count > 0)
-            TryLoad(Left, paths[0]);
+            Load(Left, paths[0]);
         if (paths.Count > 1)
-            TryLoad(Right, paths[1]);
+            Load(Right, paths[1]);
         Refresh();
+    }
+
+    /// <summary>Loads what the command line names; an invalid command line is shown as an error.</summary>
+    public void Start(StartupArguments arguments)
+    {
+        if (arguments.Error is { } error)
+            _dialogs.ShowError(error);
+        else if (arguments.PatchPath is { } patchPath)
+            LoadPatch(arguments.Files[0], patchPath);
+        else if (arguments.Files.Count > 0)
+            LoadFiles(arguments.Files);
+    }
+
+    /// <summary>
+    /// Loads <paramref name="leftPath"/> into the left pane and shows it with the RFC 6902 patch at
+    /// <paramref name="patchPath"/> applied in the right pane, e.g. from the command line.
+    /// </summary>
+    public void LoadPatch(string leftPath, string patchPath)
+    {
+        if (TryLoad(Left, leftPath))
+        {
+            _patchPath = patchPath;
+            TryApplyPatch();
+        }
+        Refresh();
+    }
+
+    /// <summary>
+    /// The patch the right pane shows applied to the left file, or null in a plain comparison. Kept when the patch does
+    /// not apply, so that Reload or another left file tries it again.
+    /// </summary>
+    private string? _patchPath;
+
+    /// <summary>The applied patch in short for the status bar, e.g. "patch.json: 7 operations (2 tests passed)."</summary>
+    private string _patchStatus = "";
+
+    [RelayCommand(CanExecute = nameof(CanApplyPatch))]
+    private void ApplyPatch()
+    {
+        var path = _dialogs.OpenJsonFile("Open Patch File");
+        if (path is null)
+            return;
+
+        _patchPath = path;
+        TryApplyPatch();
+        Refresh();
+    }
+
+    private bool CanApplyPatch() => Left.HasDocument;
+
+    /// <summary>
+    /// Reads the patch and shows it applied to the left document in the right pane; on an error the right pane stays
+    /// empty and the error is shown.
+    /// </summary>
+    private void TryApplyPatch()
+    {
+        var patchPath = _patchPath!;
+        Right.Clear();
+        _patchStatus = "";
+        try
+        {
+            var patch = JsonPatchApplier.Parse(_loader.Load(patchPath).Root);
+            Right.SetPatchResult(Left.FilePath!, patchPath, JsonPatchApplier.Apply(Left.Document!, patch));
+            _patchStatus = DescribePatch(Path.GetFileName(patchPath), patch);
+        }
+        catch (JsonPatchApplyException ex)
+        {
+            _dialogs.ShowError(
+                $"The patch '{patchPath}' does not apply to '{Left.FilePath}':\n\n{ex.Message}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _dialogs.ShowError($"Could not load the patch '{patchPath}':\n\n{ex.Message}");
+        }
+    }
+
+    private static string DescribePatch(string name, IReadOnlyList<JsonPatchOperation> patch)
+    {
+        var tests = patch.Count(op => op.Op == JsonPatchOperationKind.Test);
+        var operations = patch.Count == 1 ? "1 operation" : $"{patch.Count} operations";
+        return tests switch
+        {
+            0 => $"{name}: {operations}.",
+            1 => $"{name}: {operations} (1 test passed).",
+            _ => $"{name}: {operations} ({tests} tests passed).",
+        };
     }
 
     [RelayCommand]
@@ -195,11 +281,12 @@ public partial class MainViewModel : ObservableObject
     private void Reload()
     {
         TryLoadMatchRules();
-        foreach (var pane in new[] { Left, Right })
-        {
-            if (pane.FilePath is { } path)
-                TryLoad(pane, path);
-        }
+        if (Left.FilePath is { } leftPath)
+            TryLoad(Left, leftPath);
+        if (_patchPath is not null)
+            TryApplyPatch();
+        else if (Right.FilePath is { } rightPath)
+            TryLoad(Right, rightPath);
         Refresh();
     }
 
@@ -217,7 +304,10 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    [RelayCommand(CanExecute = nameof(HasAnyDocument))]
+    /// <summary>Not for a patch result: the patch applies to the left file only.</summary>
+    private bool CanSwap() => HasAnyDocument && _patchPath is null;
+
+    [RelayCommand(CanExecute = nameof(CanSwap))]
     private void Swap()
     {
         var (leftPath, leftDocument) = (Left.FilePath, Left.Document);
@@ -311,7 +401,7 @@ public partial class MainViewModel : ObservableObject
         if (path is null)
             return;
 
-        TryLoad(pane, path);
+        Load(pane, path);
         Refresh();
     }
 
@@ -326,19 +416,36 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        TryLoad(pane, files[0]);
+        Load(pane, files[0]);
         Refresh();
     }
 
-    private void TryLoad(FilePaneViewModel pane, string path)
+    /// <summary>
+    /// Loads a file the user chose into <paramref name="pane"/>: into the right pane it ends a patch review; into the
+    /// left pane it gets the patch, if any, applied again.
+    /// </summary>
+    private void Load(FilePaneViewModel pane, string path)
+    {
+        if (!TryLoad(pane, path))
+            return;
+
+        if (pane == Right)
+            _patchPath = null;
+        else if (_patchPath is not null)
+            TryApplyPatch();
+    }
+
+    private bool TryLoad(FilePaneViewModel pane, string path)
     {
         try
         {
             pane.SetDocument(path, _loader.Load(path));
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             _dialogs.ShowError($"Could not load '{path}':\n\n{ex.Message}");
+            return false;
         }
     }
 
@@ -371,7 +478,9 @@ public partial class MainViewModel : ObservableObject
             _result = JsonDiffer.Diff(Left.Document!, Right.Document!, options);
             _blocks = DiffFolding.FindBlocks(_result);
             Summary = _result.Summary;
-            StatusText = _result.Summary.Describe();
+            StatusText = Right.IsPatchResult
+                ? $"{_result.Summary.Describe().TrimEnd('.')} · {_patchStatus}"
+                : _result.Summary.Describe();
         }
         else
         {
@@ -380,9 +489,11 @@ public partial class MainViewModel : ObservableObject
             Left.Lines = Left.HasDocument ? [.. JsonDiffer.Format(Left.Document!, options)] : [];
             Right.Lines = Right.HasDocument ? [.. JsonDiffer.Format(Right.Document!, options)] : [];
             Summary = null;
-            StatusText = HasAnyDocument
-                ? "Open or drop a second JSON file to compare."
-                : "Open or drop two JSON files to compare.";
+            StatusText = _patchPath is not null && Left.HasDocument
+                ? $"The patch {Path.GetFileName(_patchPath)} could not be applied; fix it and reload (F5)."
+                : HasAnyDocument
+                    ? "Open or drop a second JSON file to compare."
+                    : "Open or drop two JSON files to compare.";
         }
 
         _expanded.Clear();
@@ -391,6 +502,7 @@ public partial class MainViewModel : ObservableObject
         RunSearch(jump: false);
         ReloadCommand.NotifyCanExecuteChanged();
         SwapCommand.NotifyCanExecuteChanged();
+        ApplyPatchCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Shows the current diff in full or folded, keeping the row at the top in view.</summary>

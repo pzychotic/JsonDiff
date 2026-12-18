@@ -15,7 +15,7 @@
     <DockPanel>
         <!-- Header: file name, full path as tooltip -->
         <Border DockPanel.Dock="Top" Style="{StaticResource PaneHeader}">
-            <TextBlock Text="{Binding FileName}" ToolTip="{Binding FilePath}" FontWeight="SemiBold"
+            <TextBlock Text="{Binding FileName}" ToolTip="{Binding FullName}" FontWeight="SemiBold"
                        TextTrimming="CharacterEllipsis" />
         </Border>
 

@@ -20,6 +20,7 @@
     <Window.InputBindings>
         <KeyBinding Modifiers="Control" Key="D1" Command="{Binding OpenLeftCommand}" />
         <KeyBinding Modifiers="Control" Key="D2" Command="{Binding OpenRightCommand}" />
+        <KeyBinding Modifiers="Control" Key="D3" Command="{Binding ApplyPatchCommand}" />
         <KeyBinding Key="F5" Command="{Binding ReloadCommand}" />
         <KeyBinding Key="F8" Command="{Binding NextDifferenceCommand}" />
         <KeyBinding Modifiers="Shift" Key="F8" Command="{Binding PreviousDifferenceCommand}" />
@@ -52,6 +53,7 @@
             <MenuItem Header="_File">
                 <MenuItem Header="Open _Left…" Command="{Binding OpenLeftCommand}" InputGestureText="Ctrl+1" />
                 <MenuItem Header="Open _Right…" Command="{Binding OpenRightCommand}" InputGestureText="Ctrl+2" />
+                <MenuItem Header="Apply _Patch…" Command="{Binding ApplyPatchCommand}" InputGestureText="Ctrl+3" />
                 <MenuItem Header="Re_load" Command="{Binding ReloadCommand}" InputGestureText="F5" />
                 <Separator />
                 <MenuItem Header="_Edit Match Rules…" Command="{Binding EditMatchRulesCommand}" />
@@ -101,6 +103,8 @@
             <ToolBar>
                 <Button Content="Open Left…" Command="{Binding OpenLeftCommand}" ToolTip="Open Left (Ctrl+1)" />
                 <Button Content="Open Right…" Command="{Binding OpenRightCommand}" ToolTip="Open Right (Ctrl+2)" />
+                <Button Content="Apply Patch…" Command="{Binding ApplyPatchCommand}"
+                        ToolTip="Show an RFC 6902 JSON Patch applied to the left file (Ctrl+3)" />
                 <Button Content="Reload" Command="{Binding ReloadCommand}" ToolTip="Reload both files (F5)" />
                 <Separator />
                 <Button Content="Swap" Command="{Binding SwapCommand}" ToolTip="Swap left and right" />

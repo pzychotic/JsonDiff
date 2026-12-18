@@ -320,6 +320,275 @@ public class MainViewModelTests
         Assert.That(vm.Summary!.IsIdentical, Is.True);
     }
 
+    // --- Patch review -------------------------------------------------------
+
+    private const string ReplaceY = """[{"op":"test","path":"/x","value":1},{"op":"replace","path":"/y","value":3}]""";
+
+    /// <summary>a.json on the left, with the patch at p.json (<see cref="ReplaceY"/> unless given) applied on the right.</summary>
+    private MainViewModel CreateWithPatch(string patch = ReplaceY)
+    {
+        _loader.Files["p.json"] = patch;
+        var vm = Create();
+        vm.LoadPatch("a.json", "p.json");
+        return vm;
+    }
+
+    [Test]
+    public void LoadPatch_ShowsThePatchedLeftFileOnTheRight()
+    {
+        var vm = CreateWithPatch();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Right.IsPatchResult, Is.True);
+            Assert.That(vm.Right.FileName, Is.EqualTo("a.json + p.json"));
+            Assert.That(vm.Right.FullName, Is.EqualTo("a.json + p.json"));
+            Assert.That(vm.Summary, Is.EqualTo(new DiffSummary(1, 0, 0, 0)));
+            Assert.That(vm.StatusText,
+                Is.EqualTo("1 difference: 1 modified · p.json: 2 operations (1 test passed)."));
+            Assert.That(_dialogs.Errors, Is.Empty);
+        });
+    }
+
+    [TestCase("""[{"op":"add","path":"/z","value":0}]""", "p.json: 1 operation.")]
+    [TestCase("""[{"op":"test","path":"/x","value":1},{"op":"test","path":"/y","value":2}]""",
+        "p.json: 2 operations (2 tests passed).")]
+    public void LoadPatch_StatusCountsOperationsAndTests(string patch, string expected)
+    {
+        var vm = CreateWithPatch(patch);
+
+        Assert.That(vm.StatusText, Does.EndWith(" · " + expected));
+    }
+
+    [Test]
+    public void LoadPatch_ResultIsLaidOutLikeTheLeftFile()
+    {
+        _loader.Files["a.json"] = "{\r\n\t\"x\": 1,\r\n\t\"y\": 2\r\n}\r\n";
+
+        var vm = CreateWithPatch();
+
+        Assert.That(vm.Right.Document!.Text, Is.EqualTo("{\r\n\t\"x\": 1,\r\n\t\"y\": 3\r\n}\r\n"));
+    }
+
+    [Test]
+    public void LoadPatch_ResultCannotBeOpenedInTheEditor()
+    {
+        var vm = CreateWithPatch();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Right.OpenInEditorCommand.CanExecute(null), Is.False);
+            Assert.That(vm.Left.OpenInEditorCommand.CanExecute(null), Is.True);
+        });
+    }
+
+    [Test]
+    public void LoadPatch_FailedTest_ShowsTheOperationAndLeavesTheRightPaneEmpty()
+    {
+        var vm = CreateWithPatch("""[{"op":"replace","path":"/y","value":3},{"op":"test","path":"/x","value":2}]""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_dialogs.Errors, Has.Count.EqualTo(1));
+            Assert.That(_dialogs.Errors[0], Does.Contain("patch[1] (test /x)"));
+            Assert.That(vm.Right.HasDocument, Is.False);
+            Assert.That(vm.Summary, Is.Null);
+            Assert.That(vm.StatusText, Does.StartWith("The patch p.json could not be applied"));
+        });
+    }
+
+    [TestCase("""{"op":"add"}""")]
+    [TestCase("""not json""")]
+    public void LoadPatch_MalformedPatch_ShowsAnError(string patch)
+    {
+        var vm = CreateWithPatch(patch);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_dialogs.Errors.Single(), Does.StartWith("Could not load the patch 'p.json'"));
+            Assert.That(vm.Right.HasDocument, Is.False);
+        });
+    }
+
+    [Test]
+    public void LoadPatch_MissingLeftFile_ShowsOneErrorAndNoPatch()
+    {
+        _loader.Files["p.json"] = ReplaceY;
+        var vm = Create();
+
+        vm.LoadPatch("missing.json", "p.json");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_dialogs.Errors.Single(), Does.StartWith("Could not load 'missing.json'"));
+            Assert.That(vm.Right.HasDocument, Is.False);
+            Assert.That(vm.ApplyPatchCommand.CanExecute(null), Is.False);
+        });
+    }
+
+    [Test]
+    public void ApplyPatch_NeedsALeftFile()
+    {
+        var vm = Create();
+        vm.LoadFiles([]);
+
+        Assert.That(vm.ApplyPatchCommand.CanExecute(null), Is.False);
+        vm.LoadFiles(["a.json"]);
+        Assert.That(vm.ApplyPatchCommand.CanExecute(null), Is.True);
+    }
+
+    [Test]
+    public void ApplyPatch_AppliesTheChosenPatchToTheLeftFile()
+    {
+        _loader.Files["p.json"] = ReplaceY;
+        var vm = Create();
+        vm.LoadFiles(["a.json", "c.json"]);
+        _dialogs.OpenResult = "p.json";
+
+        vm.ApplyPatchCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_dialogs.OpenTitles, Is.EqualTo(new[] { "Open Patch File" }));
+            Assert.That(vm.Right.FileName, Is.EqualTo("a.json + p.json"));
+            Assert.That(vm.Summary, Is.EqualTo(new DiffSummary(1, 0, 0, 0)));
+        });
+    }
+
+    [Test]
+    public void ApplyPatch_Canceled_KeepsTheComparison()
+    {
+        var vm = Create();
+        vm.LoadFiles(["a.json", "b.json"]);
+
+        vm.ApplyPatchCommand.Execute(null);
+
+        Assert.That(vm.Right.FileName, Is.EqualTo("b.json"));
+    }
+
+    [Test]
+    public void Reload_RereadsTheLeftFileAndThePatch()
+    {
+        var vm = CreateWithPatch();
+
+        _loader.Files["a.json"] = """{"x":1,"y":2,"z":0}""";
+        _loader.Files["p.json"] = """[{"op":"remove","path":"/z"}]""";
+        vm.ReloadCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Right.IsPatchResult, Is.True);
+            Assert.That(vm.Summary, Is.EqualTo(new DiffSummary(0, 0, 1, 0)));
+        });
+    }
+
+    [Test]
+    public void Reload_FixedPatch_AppliesAgain()
+    {
+        var vm = CreateWithPatch("""[{"op":"remove","path":"/missing"}]""");
+
+        _loader.Files["p.json"] = ReplaceY;
+        vm.ReloadCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Right.IsPatchResult, Is.True);
+            Assert.That(vm.Summary, Is.EqualTo(new DiffSummary(1, 0, 0, 0)));
+        });
+    }
+
+    [Test]
+    public void OpenLeft_KeepsThePatchAndAppliesItToTheNewFile()
+    {
+        var vm = CreateWithPatch();
+        _loader.Files["d.json"] = """{"x":1,"y":9}""";
+        _dialogs.OpenResult = "d.json";
+
+        vm.OpenLeftCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Right.FileName, Is.EqualTo("d.json + p.json"));
+            Assert.That(vm.Summary, Is.EqualTo(new DiffSummary(1, 0, 0, 0)));
+        });
+    }
+
+    [Test]
+    public void OpenRight_EndsThePatchReview()
+    {
+        var vm = CreateWithPatch();
+        _dialogs.OpenResult = "b.json";
+
+        vm.OpenRightCommand.Execute(null);
+        _loader.Files["a.json"] = """{"x":0}""";
+        vm.ReloadCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Right.IsPatchResult, Is.False);
+            Assert.That(vm.Right.FileName, Is.EqualTo("b.json"));
+            Assert.That(vm.StatusText, Does.Not.Contain("p.json"));
+            Assert.That(vm.SwapCommand.CanExecute(null), Is.True);
+        });
+    }
+
+    [Test]
+    public void DropRight_EndsThePatchReview()
+    {
+        var vm = CreateWithPatch();
+
+        vm.DropRightCommand.Execute(new[] { "b.json" });
+
+        Assert.That(vm.Right.IsPatchResult, Is.False);
+    }
+
+    [Test]
+    public void DropTwoFiles_EndsThePatchReview()
+    {
+        var vm = CreateWithPatch();
+
+        vm.DropLeftCommand.Execute(new[] { "a.json", "b.json" });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Right.IsPatchResult, Is.False);
+            Assert.That(vm.Right.FileName, Is.EqualTo("b.json"));
+        });
+    }
+
+    [Test]
+    public void Swap_IsDisabledDuringAPatchReview()
+    {
+        var vm = CreateWithPatch();
+
+        Assert.That(vm.SwapCommand.CanExecute(null), Is.False);
+    }
+
+    [Test]
+    public void Start_PatchArguments_LoadThePatch()
+    {
+        _loader.Files["p.json"] = ReplaceY;
+        var vm = Create();
+
+        vm.Start(StartupArguments.Parse(["--patch", "p.json", "a.json"]));
+
+        Assert.That(vm.Right.FileName, Is.EqualTo("a.json + p.json"));
+    }
+
+    [Test]
+    public void Start_InvalidArguments_ShowsTheErrorAndLoadsNothing()
+    {
+        var vm = Create();
+
+        vm.Start(StartupArguments.Parse(["a.json", "b.json", "--patch", "p.json"]));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_dialogs.Errors.Single(), Does.Contain(StartupArguments.Usage));
+            Assert.That(vm.Left.HasDocument, Is.False);
+        });
+    }
+
     // --- Match rules --------------------------------------------------------
 
     private static readonly MatchRules ByName = new([new([JsonKeyPath.Parse("Name")], [])], [], []);

@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using JsonDiff.Core.Models;
@@ -118,42 +117,8 @@ internal sealed record TargetFile(string Path, string Text, bool Bom, JsonNode? 
         }
     }
 
-    /// <summary><paramref name="document"/> as text in the style of this file.</summary>
-    internal string Format(JsonNode? document)
-    {
-        var newLine = Text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        var trailingNewLine = Text.EndsWith('\n');
-        var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-        if (Text.TrimEnd().Contains('\n'))
-        {
-            var (character, size) = Indentation();
-            options.WriteIndented = true;
-            options.IndentCharacter = character;
-            options.IndentSize = size;
-            options.NewLine = newLine;
-        }
-
-        var json = document?.ToJsonString(options) ?? "null";
-        return trailingNewLine ? json + newLine : json;
-    }
-
-    /// <summary>
-    /// The smallest indentation of a line in this file: tabs or spaces, 1 to 127 of them as JSON writers allow; two
-    /// spaces if no line is indented.
-    /// </summary>
-    private (char Character, int Size) Indentation()
-    {
-        (char Character, int Size)? smallest = null;
-        foreach (var line in Text.ReplaceLineEndings("\n").Split('\n'))
-        {
-            var size = line.Length - line.TrimStart(' ', '\t').Length;
-            if (size == 0 || size == line.Length)
-                continue;
-            if (smallest is null || size < smallest.Value.Size)
-                smallest = (line[0], Math.Min(size, 127));
-        }
-        return smallest ?? (' ', 2);
-    }
+    /// <summary><paramref name="document"/> as text in the style of this file; see <see cref="JsonTextStyle"/>.</summary>
+    internal string Format(JsonNode? document) => JsonTextStyle.Of(Text).Format(document);
 
     private bool IsSameFile(string outputPath) =>
         string.Equals(System.IO.Path.GetFullPath(outputPath), System.IO.Path.GetFullPath(Path),
