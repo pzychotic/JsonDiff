@@ -1,0 +1,134 @@
+---
+name: jsondiff-cli
+description: Compare two JSON files structurally and create or apply RFC 6902 JSON Patches with the jsondiff-cli .NET tool. Use this skill whenever the user wants to know what changed between two JSON files (configs, appsettings, package.json, API responses, exported data, snapshots), wants a diff that ignores key order, array reordering, timestamps or float noise, wants a JSON Patch generated from two versions, wants to apply a JSON Patch to a file, or wants a CI step that fails when JSON drifts. Use it even if the user does not name jsondiff-cli, and prefer it over `diff`/`git diff` on JSON or ad-hoc scripts.
+---
+
+# jsondiff-cli
+
+`jsondiff-cli` compares JSON by structure, not by text: objects by key, arrays aligned like a text diff or paired by
+key values. It reports differences with JSONPath-style locations, writes RFC 6902 JSON Patches, and applies them all
+or nothing. Runs on Windows, Linux and macOS with .NET 10 or later.
+
+## 1. Get the tool
+
+Check first: `jsondiff-cli --version`. If it is missing, pick by context:
+
+| Situation | Command | Then run it as |
+| --- | --- | --- |
+| One-off use, .NET 10+ SDK present | nothing to install | `dotnet dnx jsondiff-cli <args>` (or `dnx jsondiff-cli <args>`) |
+| A repository or CI should pin the version | `dotnet new tool-manifest` (only if there is no `dotnet-tools.json` in the repository root or `.config/`), then `dotnet tool install jsondiff-cli` | `dotnet jsondiff-cli <args>`; others run `dotnet tool restore` |
+| The user wants it on their machine | `dotnet tool install -g jsondiff-cli` | `jsondiff-cli <args>` |
+
+No .NET? `dotnet --version` fails or is below 10: tell the user to install the .NET 10 SDK (or runtime, for a global
+tool) rather than installing it unasked. Prefer `dnx` or a tool manifest over a global install unless the user asked
+for one, because those change nothing outside the task.
+
+With `dnx`, options the `dnx` command knows itself (`--version`, `--help`, `--source`, …) are taken by `dnx`. Put `--`
+before them to reach the tool: `dotnet dnx jsondiff-cli -- --help`.
+
+`jsondiff-cli <command> --help` lists every option; this skill covers what the help does not say.
+
+## 2. Choose the command
+
+| Goal | Command |
+| --- | --- |
+| Are they equal? How many differences? | `stats left.json right.json` (add `--json` to parse it) |
+| What changed, for a human | `diff left.json right.json --changes` (one line per change) |
+| What changed, in context | `diff left.json right.json` (unified diff of the pretty-printed files, `-U <n>` context) |
+| What changed, to process further | `diff left.json right.json --json` (see `references/output.md`) |
+| Turn left into right as a patch | `patch left.json right.json -o change.patch.json` |
+| Apply a patch to a file | `apply target.json change.patch.json -o target.json` |
+| Would a patch apply? | `apply target.json change.patch.json --check` |
+
+For a summary to the user, `diff --changes` is usually the best first call: each line is a location and its values,
+e.g. `$.version changed: "1.0.0" → "1.1.0"  (source -3 +2)`. Read `references/output.md` to interpret element
+locations like `$.items[id=42]` or `$.tags[2→3]` and the `(source …)` line numbers.
+
+## 3. Exit codes are results, not failures
+
+| Command | `0` | `1` | `2` |
+| --- | --- | --- | --- |
+| `stats`, `diff`, `patch` | identical | different | error (missing file, invalid JSON, bad option) |
+| `apply` | applied | patch does not fit this file (failed `test`, missing path) | error (malformed patch, I/O) |
+
+Exit code `1` from `diff` is the normal answer "they differ", so don't report it as a failure or retry. In shell
+scripts with `set -e`, and in CI, handle `1` explicitly when differences are expected. Errors go to standard error.
+
+## 4. Match rules decide what counts as a difference
+
+Without `--rules`, the CLI silently loads the user's own rules file if it exists
+(`%APPDATA%\JsonDiff\MatchRules.json` on Windows, `~/.config/JsonDiff/MatchRules.json` elsewhere; else a
+`MatchRules.json` next to the executable). Results then depend on the machine. So:
+
+- Pass `--no-rules` for a plain, reproducible comparison, and always in CI and in scripts you write for others.
+- Pass `--rules <file>` when the comparison needs rules; write the file next to the inputs or into the repository.
+- Use the user's default rules only when they ask for them ("with my rules").
+
+Write a rules file when plain comparison gives noise the user doesn't care about:
+
+- an array of objects was reordered or had an element inserted, and the elements have an identifier → `ArrayKeys`
+- volatile members (timestamps, revision counters, generated ids) → `IgnoreKeys`
+- whole array elements to leave out → `IgnoreElements`
+
+```jsonc
+{
+  "ArrayKeys":      [ { "Key": ["id"] } ],          // pair array objects by their "id"
+  "IgnoreKeys":     [ "lastModified" ],             // in every object, at any depth
+  "IgnoreElements": [ { "When": { "kind": "temp" } } ]
+}
+```
+
+Rules match by member name and by the values in the same object, not by location: `"IgnoreKeys": ["generatedAt"]`
+ignores that name everywhere. To ignore it in one place only (say `info.generatedAt`), add a `When` on a value that
+only that object has, e.g. `{ "When": { "title": "Shop" }, "Keys": ["generatedAt"] }`; there is no JSONPath
+selector. Read `references/match-rules.md` for conditions, nested key paths and how rules combine.
+
+Input files may contain comments and trailing commas (appsettings, tsconfig and the like are fine).
+
+Float noise is separate from rules: `-n`/`--compare-numbers` compares numbers (and numeric strings) by value, within
+`-t`/`--tolerance` (default `0.0005`). Only `stats` and `diff` take it.
+
+## 5. Patches
+
+`patch` writes an RFC 6902 JSON Patch that turns left into right exactly. It ignores `IgnoreKeys`,
+`IgnoreElements` and `--compare-numbers` on purpose, so nothing is lost; of the rules it uses only `ArrayKeys`, which
+make the patch smaller (a reordered keyed element becomes one `move`). Identical files give `[]`.
+
+- `--test` puts a `test` of the old value before every `remove` and `replace`, so the patch refuses to apply to a
+  file that has drifted. Use it whenever the patch will be applied to a file other than the left one (deployments,
+  other environments, later).
+- `-o <file>` writes the file as UTF-8 with `\n` line endings. Prefer it to `>`: Windows PowerShell re-encodes
+  redirected output as UTF-16.
+
+`apply` takes any RFC 6902 patch (all six operations, from any tool; `-` reads it from standard input).
+
+- It is all or nothing. On exit code `1` nothing was written; the error names the failing operation by index:
+  `target.json: patch[0] (test /version): expected "1.0.0", found "1.0.1"`. Report that to the user; do not edit the
+  patch or the target to force it through unless they ask.
+- To update a file in place, use `-o target.json`. Never `> target.json`: the shell empties the file before
+  `apply` reads it. `-o` keeps the target's line endings, indentation and BOM, and leaves it untouched if nothing
+  changes. Comments in the target are not kept.
+- Without `-o` the patched document goes to standard output.
+
+Typical review-then-deploy flow:
+
+```
+jsondiff-cli patch config.json config-new.json --test -o config.patch.json
+jsondiff-cli apply deployed/config.json config.patch.json --check
+jsondiff-cli apply deployed/config.json config.patch.json -o deployed/config.json
+```
+
+## 6. In CI
+
+Pin the tool with a manifest (section 1), run `dotnet tool restore`, and call it as `dotnet jsondiff-cli`. Pass
+`--no-rules` or a committed `--rules` file. Both `1` (differs) and `2` (error, e.g. the generated file is missing)
+should fail the build, so the exit code can be used directly; `diff --changes` makes the log say what differs. Tell
+the user how to accept an intended change (usually: copy the generated file over the snapshot and commit it).
+
+```yaml
+- run: dotnet tool restore
+- name: Check snapshot
+  run: |
+    dotnet jsondiff-cli diff snapshots/schema.json generated/schema.json --rules snapshots/schema.rules.json --changes \
+      || { code=$?; [ $code -eq 1 ] && echo "::error::schema changed; if intended, copy generated/schema.json to snapshots/"; exit $code; }
+```

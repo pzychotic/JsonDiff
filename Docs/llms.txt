@@ -1,0 +1,24 @@
+# JsonDiff
+
+> Structural diff of JSON files: a side-by-side viewer for Windows, and jsondiff-cli, a .NET tool for Windows, Linux
+> and macOS that compares two JSON files, writes an RFC 6902 JSON Patch from them, and applies JSON Patches to files.
+
+jsondiff-cli compares objects by key and aligns array elements like a text diff, or pairs them by key values with
+match rules, which can also ignore members and whole elements. It reports differences with JSONPath-style locations.
+Install it with `dotnet tool install -g jsondiff-cli`, pin it in a repository with a tool manifest, or run it once
+with `dnx jsondiff-cli`; it needs .NET 10 or later. Commands: `stats`, `diff`, `patch`, `apply`. Exit codes: 0
+identical (or applied), 1 different (or the patch does not apply), 2 error.
+
+## CLI
+
+- [jsondiff-cli README](https://raw.githubusercontent.com/pzychotic/JsonDiff/main/Source/JsonDiff.Cli/README.md): install, commands, options, exit codes, `--changes` output, patch and apply, match rules
+- [Agent skill](https://raw.githubusercontent.com/pzychotic/JsonDiff/main/skills/jsondiff-cli/SKILL.md): how an AI coding agent installs and uses jsondiff-cli; install it with `npx skills add pzychotic/JsonDiff`
+- [Match rules reference](https://raw.githubusercontent.com/pzychotic/JsonDiff/main/skills/jsondiff-cli/references/match-rules.md): the rules file format
+- [Output reference](https://raw.githubusercontent.com/pzychotic/JsonDiff/main/skills/jsondiff-cli/references/output.md): reading `--changes`, the unified diff and `--json`
+- [NuGet package](https://www.nuget.org/packages/jsondiff-cli)
+
+## Optional
+
+- [Full README](https://raw.githubusercontent.com/pzychotic/JsonDiff/main/README.md): the viewer, the CLI, JSON output schema, JSON Patch details, building from source
+- [Changelog](https://raw.githubusercontent.com/pzychotic/JsonDiff/main/Docs/Changelog.md)
+- [Repository](https://github.com/pzychotic/JsonDiff)

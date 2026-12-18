@@ -26,6 +26,7 @@ A JSON diff viewer.
 - Patch review: an RFC 6902 JSON Patch applied to the left file in memory, shown as a diff
 - Light, Dark and System themes
 - `jsondiff-cli` for scripts and CI: stats, unified diff, one line per change, JSON; writes and applies RFC 6902 JSON Patches
+- An agent skill that teaches AI coding agents to use `jsondiff-cli`
 
 ## Installation
 
@@ -53,9 +54,18 @@ dotnet new tool-manifest
 dotnet tool install jsondiff-cli
 ```
 
-This records the version in `.config/dotnet-tools.json`; commit that file. After cloning, `dotnet tool restore`
-installs it and `dotnet jsondiff-cli stats left.json right.json` runs it. To run it once without installing,
-use `dnx jsondiff-cli stats left.json right.json`.
+This records the version in `dotnet-tools.json` (in the repository root, or in `.config/` with older SDKs); commit
+that file. After cloning, `dotnet tool restore` installs it and `dotnet jsondiff-cli stats left.json right.json` runs
+it. To run it once without installing, use `dnx jsondiff-cli stats left.json right.json`; options that `dnx` has
+itself, such as `--version` and `--help`, need a `--` first: `dnx jsondiff-cli -- --help`.
+
+**Skill for AI coding agents:** the [`jsondiff-cli` skill](https://github.com/pzychotic/JsonDiff/blob/main/skills/jsondiff-cli/SKILL.md) teaches agents such as
+Claude Code, Codex, Cursor or GitHub Copilot to install and run the CLI: comparing files, writing match rules,
+creating and applying JSON Patches, and adding checks to CI. Install it with the [skills](https://skills.sh) CLI:
+
+```
+npx skills add pzychotic/JsonDiff
+```
 
 ## User Guide
 
