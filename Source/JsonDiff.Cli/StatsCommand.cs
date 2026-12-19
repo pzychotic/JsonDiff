@@ -40,6 +40,7 @@ public static class StatsCommand
         output.WriteLine($"Only in left   {summary.LeftOnly,6}");
         output.WriteLine($"Only in right  {summary.RightOnly,6}");
         output.WriteLine($"Total          {summary.Total,6}");
+        output.WriteLine($"Hidden by rules{summary.Hidden,6}");
         output.WriteLine();
         output.WriteLine(summary.Describe());
     }
@@ -56,6 +57,7 @@ public static class StatsCommand
             summary.LeftOnly,
             summary.RightOnly,
             summary.Total,
+            summary.Hidden,
         };
         output.WriteLine(JsonOutput.Serialize(stats));
     }

@@ -668,7 +668,7 @@ public class JsonDifferTests
         {
             Assert.That(result.Left.Where(l => l.Text.Contains("\"x\"")).Select(l => l.Kind),
                 Is.EqualTo(new[] { DiffLineKind.Unmatched, DiffLineKind.Ignored })); // sorted: Lamp, Sensor
-            Assert.That(result.Summary, Is.EqualTo(new DiffSummary(0, 0, 1, 0)));
+            Assert.That(result.Summary, Is.EqualTo(new DiffSummary(0, 0, 1, 0, 1)));
         });
     }
 
@@ -763,7 +763,7 @@ public class JsonDifferTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Summary, Is.EqualTo(new DiffSummary(1, 0, 0, 0)));
+            Assert.That(result.Summary, Is.EqualTo(new DiffSummary(1, 0, 0, 0, 1)));
             Assert.That(result.Left.Where(l => l.Text.Contains("\"skip\"")).Select(l => l.Kind),
                 Is.EqualTo(new[] { DiffLineKind.Ignored }));
         });
@@ -798,7 +798,7 @@ public class JsonDifferTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Summary, Is.EqualTo(new DiffSummary(0, 0, 1, 0))); // only "o"."skip"
+            Assert.That(result.Summary, Is.EqualTo(new DiffSummary(0, 0, 1, 0, 1))); // "o"."skip" only in left; "list"[0][0] hidden
             Assert.That(result.Left.Where(l => l.Text.Contains("\"skip\"")).Select(l => l.Kind),
                 Is.EqualTo(new[] { DiffLineKind.Ignored, DiffLineKind.Unmatched })); // sorted: list, o
         });
@@ -811,6 +811,76 @@ public class JsonDifferTests
             new JsonDiffOptions { IgnoreElementRules = [new IgnoreElementRule([])] });
 
         Assert.That(result.Summary, Is.EqualTo(new DiffSummary(0, 0, 2, 0)));
+    }
+
+    // --- Hidden by ignore rules ---------------------------------------------
+
+    [TestCase("""{"a":1,"x":1}""", """{"a":1,"x":2}""", 1, TestName = "Modified")]
+    [TestCase("""{"a":1,"x":1}""", """{"a":1}""", 1, TestName = "OnlyInLeft")]
+    [TestCase("""{"a":1}""", """{"a":1,"x":1}""", 1, TestName = "OnlyInRight")]
+    [TestCase("""{"a":1,"x":1}""", """{"a":1,"x":1}""", 0, TestName = "Equal")]
+    [TestCase("""{"x":{"p":1,"q":2}}""", """{"x":{"q":2,"p":1}}""", 0, TestName = "EqualInAnyMemberOrder")]
+    [TestCase("""{"x":{"p":1,"q":2,"r":3}}""", """{"x":{"p":0,"q":0}}""", 1, TestName = "NestedChangesCountOnce")]
+    [TestCase("""{"x":{"p":1,"y":1}}""", """{"x":{"p":1,"y":2}}""", 0, TestName = "DifferingOnlyInNestedIgnoredKey")]
+    [TestCase("""{"x":1,"o":{"x":2}}""", """{"x":2,"o":{"x":3}}""", 2, TestName = "OnePerMember")]
+    public void Diff_IgnoredMember_CountsAsHiddenWhenItsSidesDiffer(string left, string right, int hidden)
+    {
+        var result = DiffIgnoring(left, right, Ignore("x", "y"));
+
+        Assert.That(result.Summary, Is.EqualTo(new DiffSummary(0, 0, 0, 0, hidden)));
+    }
+
+    [Test]
+    public void Diff_IgnoreRuleMatchingOneSideOnly_CountsTheMemberAsHidden()
+    {
+        var typeA = new IgnoreRule(["x"], [new KeyCondition(JsonKeyPath.Parse("Type"), [JsonValue.Create("A")])]);
+
+        var result = DiffIgnoring("""{"Type":"A","x":1}""", """{"Type":"B","x":2}""", typeA);
+
+        Assert.That(result.Summary, Is.EqualTo(new DiffSummary(1, 0, 0, 0, 1)));
+    }
+
+    [Test]
+    public void Diff_IgnoredMemberInsideAnUnmatchedValue_IsNotCountedAsHidden()
+    {
+        var result = DiffIgnoring("""{"o":{"x":1}}""", """{}""", Ignore("x"));
+
+        Assert.That(result.Summary, Is.EqualTo(new DiffSummary(0, 0, 1, 0)));
+    }
+
+    [Test]
+    public void Diff_IgnoredMemberInsideATypeChange_IsNotCountedAsHidden()
+    {
+        var result = DiffIgnoring("""{"o":{"x":1}}""", """{"o":[]}""", Ignore("x"));
+
+        Assert.That(result.Summary, Is.EqualTo(new DiffSummary(0, 1, 0, 0)));
+    }
+
+    [TestCase("""[{"skip":true,"a":1}]""", """[{"skip":true,"a":2}]""", 1, TestName = "PairedAndDiffering")]
+    [TestCase("""[{"skip":true,"a":1}]""", """[{"skip":true,"a":1}]""", 0, TestName = "PairedAndEqual")]
+    [TestCase("""[{"skip":true,"a":1},1]""", """[1]""", 1, TestName = "OnlyInLeft")]
+    [TestCase("""[1]""", """[{"skip":true},1,{"skip":true}]""", 2, TestName = "OnePerElement")]
+    public void Diff_IgnoredElement_CountsAsHiddenWhenItsSidesDiffer(string left, string right, int hidden)
+    {
+        var result = JsonDiffer.Diff(JsonNode.Parse(left), JsonNode.Parse(right), SkippingByContent);
+
+        Assert.That(result.Summary, Is.EqualTo(new DiffSummary(0, 0, 0, 0, hidden)));
+    }
+
+    [Test]
+    public void Diff_KeyedPairIgnoredOnOneSideOnly_CountsAsHidden()
+    {
+        var result = JsonDiffer.Diff(
+            JsonNode.Parse("""[{"Type":"A","State":"Draft","v":1}]"""),
+            JsonNode.Parse("""[{"Type":"A","State":"Final","v":2}]"""),
+            Keyed() with { IgnoreElementRules = [IgnoreWhen("State", "Draft")] });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Summary, Is.EqualTo(new DiffSummary(0, 0, 0, 0, 1)));
+            Assert.That(result.Summary.IsIdentical, Is.True);
+            Assert.That(result.Changes, Is.Empty);
+        });
     }
 
     // --- Number comparison --------------------------------------------------

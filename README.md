@@ -130,7 +130,8 @@ On Linux and macOS, `jsondiff-cli` reads `~/.config/JsonDiff/MatchRules.json`; i
 ```
 
 The first rule that applies wins. Paths are property names separated by dots; `[field=value]` selects an array element.
-Ignored content is shown dimmed and never counts as a difference.
+Ignored content is shown dimmed and never counts as a difference. The status bar, `stats` and `diff` still say how many
+ignored members and elements differ between the files, e.g. `No differences; 2 hidden by ignore rules.`
 
 ### Command Line
 
@@ -141,9 +142,9 @@ jsondiff-cli patch left.json right.json [options]
 jsondiff-cli apply target.json patch.json [options]
 ```
 
-`stats` prints the number of differences by kind; `diff` prints a unified diff of the pretty-printed files; `patch`
-prints a [JSON Patch](#json-patch) that turns the left file into the right one; `apply` [applies](#applying-a-patch)
-a JSON Patch to a file.
+`stats` prints the number of differences by kind and how many the ignore rules hide; `diff` prints a unified diff of
+the pretty-printed files; `patch` prints a [JSON Patch](#json-patch) that turns the left file into the right one;
+`apply` [applies](#applying-a-patch) a JSON Patch to a file.
 Run `jsondiff-cli <command> --help` for the options of each command.
 
 | Option | Commands | Description |
@@ -181,6 +182,7 @@ In the unified diff, line numbers and text are those of the pretty-printed files
 and the location all its changes lie in, e.g. `@@ -27,3 +27,3 @@ source -14..16 +14..16 $.settings`.
 
 `diff --json` writes the hunks with the aligned rows of both sides (`null` for a side without a line) and their changes.
+`summary.hidden` counts the ignored members and elements whose sides differ, one each; it is not part of `total`.
 A line's `kind` is `unchanged`, `unmatched` (only on this side), `modified`, `typeChanged` or `ignored`; a change's is
 `modified`, `typeChanged`, `leftOnly` or `rightOnly`. A change's `left` and `right` give an object or array only as
 `{ "kind": "object", "count": 3 }` and are left out for the side without the value; its `rows` index into the hunk's
@@ -189,7 +191,7 @@ A line's `kind` is `unchanged`, `unmatched` (only on this side), `modified`, `ty
 ```json
 {
   "left": "C:\\left.json", "right": "C:\\right.json", "identical": false,
-  "summary": { "modified": 1, "typeChanged": 0, "leftOnly": 0, "rightOnly": 0, "total": 1 },
+  "summary": { "modified": 1, "typeChanged": 0, "leftOnly": 0, "rightOnly": 0, "total": 1, "hidden": 0 },
   "hunks": [
     {
       "left": { "start": 27, "count": 3, "sourceFirst": 14, "sourceLast": 16 },

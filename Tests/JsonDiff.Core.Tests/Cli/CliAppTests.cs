@@ -452,6 +452,46 @@ public class CliAppTests
     }
 
     [Test]
+    public void Stats_IgnoreRules_ReportHiddenDifferencesButStayIdentical()
+    {
+        const string rules = """{ "IgnoreKeys": ["v"] }""";
+        WithFiles(["""{"a":1,"v":1}""", """{"a":1,"v":2}""", rules], files =>
+        {
+            var (exitCode, output, error) = Run("stats", files[0], files[1], "--rules", files[2]);
+            var (_, json, _) = Run("stats", files[0], files[1], "--rules", files[2], "--json");
+
+            var stats = JsonNode.Parse(json)!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Identical), error);
+                Assert.That(output, Does.Contain("Hidden by rules     1"));
+                Assert.That(output, Does.Contain("No differences; 1 hidden by ignore rules."));
+                Assert.That(stats["identical"]!.GetValue<bool>(), Is.True);
+                Assert.That(stats["total"]!.GetValue<int>(), Is.Zero);
+                Assert.That(stats["hidden"]!.GetValue<int>(), Is.EqualTo(1));
+            });
+        });
+    }
+
+    [Test]
+    public void Diff_Json_SummaryReportsHiddenDifferences()
+    {
+        const string rules = """{ "IgnoreKeys": ["v"] }""";
+        WithFiles(["""{"a":1,"v":1}""", """{"a":2,"v":2}""", rules], files =>
+        {
+            var (exitCode, output, error) = Run("diff", files[0], files[1], "--rules", files[2], "--json");
+
+            var summary = JsonNode.Parse(output)!["summary"]!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Different), error);
+                Assert.That(summary["total"]!.GetValue<int>(), Is.EqualTo(1));
+                Assert.That(summary["hidden"]!.GetValue<int>(), Is.EqualTo(1));
+            });
+        });
+    }
+
+    [Test]
     public void Patch_Rules_OnlyArrayKeysApply()
     {
         const string rules = """{ "ArrayKeys": [{ "Key": ["id"] }], "IgnoreKeys": ["v"] }""";

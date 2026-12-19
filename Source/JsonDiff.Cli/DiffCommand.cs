@@ -148,6 +148,7 @@ public static class DiffCommand
                 summary.LeftOnly,
                 summary.RightOnly,
                 summary.Total,
+                summary.Hidden,
             },
             hunks = hunks.Select(hunk => new
             {

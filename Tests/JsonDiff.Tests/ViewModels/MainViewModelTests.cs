@@ -626,6 +626,7 @@ public class MainViewModelTests
         Assert.Multiple(() =>
         {
             Assert.That(vm.Summary!.IsIdentical, Is.True);
+            Assert.That(vm.StatusText, Is.EqualTo("No differences; 1 hidden by ignore rules."));
             Assert.That(Lines(vm.Left).Single(l => l.Text.Contains("\"y\"")).Kind, Is.EqualTo(DiffLineKind.Ignored));
         });
     }
