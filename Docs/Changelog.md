@@ -7,12 +7,15 @@ title: Changelog
 
 All notable changes to JsonDiff are documented in this file.
 
-## Unreleased
+## v0.11.1 - 2026-12-19
 
 ### User-Visible Changes
 
-- App: the status bar shows how many differences the ignore rules hide, also when reviewing a patch
-- CLI: `stats` and `diff` report how many differences the ignore rules hide (`hidden` in the JSON output)
+- App: the status bar shows how many differences the ignore rules hide
+- CLI: `stats` and `diff` report how many differences the ignore rules hide
+- CLI: the package README covers the rules format and the `--changes` notation
+- Skills: `jsondiff-cli` agent skill teaches AI coding agents to use the CLI
+- Website: `llms.txt`, an index of the docs for language models
 
 ### Internal Changes
 
