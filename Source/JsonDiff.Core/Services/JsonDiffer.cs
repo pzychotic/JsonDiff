@@ -14,7 +14,8 @@ namespace JsonDiff.Core.Services;
 /// Unmatched elements between two matches are paired by position and diffed recursively, so a small
 /// edit inside an array item stays a small edit instead of a removal plus an insertion.
 /// Members matched by <see cref="JsonDiffOptions.IgnoreRules"/> and array elements matched by
-/// <see cref="JsonDiffOptions.IgnoreElementRules"/> are shown but not compared.
+/// <see cref="JsonDiffOptions.IgnoreElementRules"/> are shown but not compared as differences; those whose sides
+/// differ are counted in <see cref="DiffSummary.Hidden"/>.
 /// With <see cref="JsonDiffOptions.CompareNumbers"/>, numbers and numeric strings are compared by value.
 /// </summary>
 public static class JsonDiffer
@@ -523,10 +524,11 @@ public static class JsonDiffer
         private readonly List<(DiffLineKind Kind, string Text, int? Source)> _left = [];
         private readonly List<(DiffLineKind Kind, string Text, int? Source)> _right = [];
         private readonly List<DiffChange> _changes = [];
-        private int _modified, _typeChanged, _leftOnly, _rightOnly;
+        private int _modified, _typeChanged, _leftOnly, _rightOnly, _hidden;
 
         public DiffResult ToResult() =>
-            new(Number(_left), Number(_right), new DiffSummary(_modified, _typeChanged, _leftOnly, _rightOnly), _changes);
+            new(Number(_left), Number(_right),
+                new DiffSummary(_modified, _typeChanged, _leftOnly, _rightOnly, _hidden), _changes);
 
         /// <param name="leftPath">The location of the left value; likewise <paramref name="rightPath"/>.</param>
         /// <param name="leftLine">The source line of the left value's first row; likewise <paramref name="rightLine"/>.</param>
@@ -716,10 +718,15 @@ public static class JsonDiffer
                 left, right, start);
         }
 
-        /// <summary>The member or element on each side that has it, the shorter one padded with gaps; not counted.</summary>
+        /// <summary>
+        /// The member or element on each side that has it, the shorter one padded with gaps. Not a difference, but
+        /// counted as hidden when it is on one side only or its sides differ.
+        /// </summary>
         private void AddIgnored(string prefix, bool inLeft, JsonNode? left, bool inRight, JsonNode? right,
             int? leftLine, int? rightLine, bool leftComma, bool rightComma, int depth)
         {
+            if (inLeft != inRight || Canonical(left, options) != Canonical(right, options))
+                _hidden++;
             var leftLines = new List<(string Text, int? Source)>();
             var rightLines = new List<(string Text, int? Source)>();
             if (inLeft)
