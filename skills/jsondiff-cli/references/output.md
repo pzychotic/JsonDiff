@@ -29,11 +29,13 @@ location of the hunk's changes, e.g. `@@ -27,3 +27,3 @@ source -14..16 +14..16 $
 
 ## `stats`
 
-Text: counts of `Modified`, `Type changed`, `Only in left`, `Only in right`, `Total`. With `--json`:
+Text: counts of `Modified`, `Type changed`, `Only in left`, `Only in right`, `Total`, and `Hidden by rules` (ignored
+members and elements whose sides differ, one each; not part of `Total`, and do not make the files different). With
+`--json`:
 
 ```json
 { "left": "…", "right": "…", "identical": false,
-  "modified": 13, "typeChanged": 0, "leftOnly": 6, "rightOnly": 8, "total": 27 }
+  "modified": 13, "typeChanged": 0, "leftOnly": 6, "rightOnly": 8, "total": 27, "hidden": 0 }
 ```
 
 ## `diff --json`
@@ -41,7 +43,7 @@ Text: counts of `Modified`, `Type changed`, `Only in left`, `Only in right`, `To
 ```json
 {
   "left": "C:\\left.json", "right": "C:\\right.json", "identical": false,
-  "summary": { "modified": 1, "typeChanged": 0, "leftOnly": 0, "rightOnly": 0, "total": 1 },
+  "summary": { "modified": 1, "typeChanged": 0, "leftOnly": 0, "rightOnly": 0, "total": 1, "hidden": 0 },
   "hunks": [
     {
       "left":  { "start": 27, "count": 3, "sourceFirst": 14, "sourceLast": 16 },
@@ -62,6 +64,7 @@ Text: counts of `Modified`, `Type changed`, `Only in left`, `Only in right`, `To
 
 - To list changes, iterate `hunks[].changes[]`; `message` is the `--changes` line, `path` the display location,
   `segments` the structured path per side.
+- `summary.hidden`: as in `stats`. Hidden differences appear only as this count, never as changes.
 - A change's `kind`: `modified`, `typeChanged`, `leftOnly`, `rightOnly`. A row side's `kind`: `unchanged`,
   `unmatched` (only on this side), `modified`, `typeChanged`, `ignored`. A row side is `null` where that side has no
   line.

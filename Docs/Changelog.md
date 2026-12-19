@@ -7,6 +7,17 @@ title: Changelog
 
 All notable changes to JsonDiff are documented in this file.
 
+## Unreleased
+
+### User-Visible Changes
+
+- App: the status bar shows how many differences the ignore rules hide, also when reviewing a patch
+- CLI: `stats` and `diff` report how many differences the ignore rules hide (`hidden` in the JSON output)
+
+### Internal Changes
+
+- Core: `DiffSummary.Hidden` counts the ignored members and elements whose sides differ
+
 ## v0.11.0 - 2026-12-18
 
 ### User-Visible Changes
