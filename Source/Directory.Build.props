@@ -8,6 +8,12 @@
     <InformationalVersion>0.11.1</InformationalVersion>
   </PropertyGroup>
 
+  <!-- Stamped into every DLL as AssemblyMetadata("RepositoryUrl"), and into the CLI package's repository element. -->
+  <PropertyGroup>
+    <RepositoryUrl>https://github.com/pzychotic/JsonDiff</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
   <!-- Only the CLI is shipped as a NuGet package (a dotnet tool); it turns this back on. Core goes into its package. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>

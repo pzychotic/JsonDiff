@@ -33,8 +33,6 @@
     <PackageTags>json;diff;compare;patch;json-patch;rfc6902;cli;dotnet-tool</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://pzychotic.github.io/JsonDiff/</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/pzychotic/JsonDiff</RepositoryUrl>
-    <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>https://pzychotic.github.io/JsonDiff/Changelog</PackageReleaseNotes>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
