@@ -500,7 +500,7 @@ public static class JsonDiffer
 
     private static string ValueText(JsonNode? node) => node?.ToJsonString(TextOptions) ?? "null";
 
-    private static string KeyText(string key) => JsonSerializer.Serialize(key, TextOptions);
+    private static string KeyText(string key) => JsonValue.Create(key).ToJsonString(TextOptions);
 
     private static string Prefix(string key) => KeyText(key) + ": ";
 

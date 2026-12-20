@@ -5,7 +5,15 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- No reflection over types; the trim and AOT analyzers check it. -->
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+
+  <!-- The SDK only turns on the analyzers; the DLL says it is trimmable (as the .NET libraries do) only with these. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="IsTrimmable" Value="True" />
+    <AssemblyMetadata Include="IsAotCompatible" Value="True" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="JsonDiff.Core.Tests" />
