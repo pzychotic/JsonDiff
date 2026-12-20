@@ -7,13 +7,14 @@ title: Changelog
 
 All notable changes to JsonDiff are documented in this file.
 
-## Unreleased
+## v0.12.0 - 2026-12-20
 
 ### Internal Changes
 
 - Core: marked trimmable and AOT-compatible; the DLL carries `IsTrimmable` and `IsAotCompatible` metadata
 - CLI: marked trimmable and AOT-compatible; the `--json` output of `stats` and `diff` is built from `JsonNode`
 - CI: a native AOT publish of the CLI fails on any trim or AOT warning
+- Build: every DLL carries the `RepositoryUrl` metadata, not only the CLI
 
 ## v0.11.1 - 2026-12-19
 
