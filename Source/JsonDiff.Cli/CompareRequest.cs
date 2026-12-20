@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using JsonDiff.Core.Models;
 using JsonDiff.Core.Services;
 
@@ -57,13 +58,12 @@ public sealed record CompareRequest(
 internal static class JsonOutput
 {
     /// <summary>
-    /// Indented camelCase. The relaxed encoder keeps the JSON text in the output readable (no <c>"</c> for
-    /// quotes); the output is never embedded in HTML.
+    /// Indented. The relaxed encoder keeps the JSON text in the output readable (no <c>"</c> for quotes); the
+    /// output is never embedded in HTML.
     /// </summary>
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
@@ -72,9 +72,13 @@ internal static class JsonOutput
     /// is valid wherever it occurs, since JSON allows such characters only inside strings. Whatever reads the output,
     /// e.g. Windows PowerShell decoding it in the console's code page, it parses back to the same text.
     /// </summary>
-    public static string Serialize<T>(T value)
+    /// <remarks>
+    /// Takes a <see cref="JsonNode"/>, not any object: writing a node needs no reflection, so the CLI stays
+    /// trimmable and AOT-compatible.
+    /// </remarks>
+    public static string Serialize(JsonNode? value)
     {
-        var json = JsonSerializer.Serialize(value, Options);
+        var json = value?.ToJsonString(Options) ?? "null";
         var builder = new StringBuilder(json.Length);
         foreach (var c in json)
         {

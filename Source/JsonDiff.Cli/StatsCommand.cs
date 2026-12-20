@@ -1,4 +1,4 @@
-using System.Text.Json;
+using System.Text.Json.Nodes;
 using JsonDiff.Core.Models;
 using JsonDiff.Core.Services;
 
@@ -47,17 +47,17 @@ public static class StatsCommand
 
     private static void WriteJson(TextWriter output, CompareRequest request, DiffSummary summary)
     {
-        var stats = new
+        var stats = new JsonObject
         {
-            left = request.LeftPath,
-            right = request.RightPath,
-            identical = summary.IsIdentical,
-            summary.Modified,
-            summary.TypeChanged,
-            summary.LeftOnly,
-            summary.RightOnly,
-            summary.Total,
-            summary.Hidden,
+            ["left"] = request.LeftPath,
+            ["right"] = request.RightPath,
+            ["identical"] = summary.IsIdentical,
+            ["modified"] = summary.Modified,
+            ["typeChanged"] = summary.TypeChanged,
+            ["leftOnly"] = summary.LeftOnly,
+            ["rightOnly"] = summary.RightOnly,
+            ["total"] = summary.Total,
+            ["hidden"] = summary.Hidden,
         };
         output.WriteLine(JsonOutput.Serialize(stats));
     }

@@ -91,7 +91,7 @@ public abstract record PathSegment
         if (IsIdentifier(name))
             return "." + name;
 
-        var quoted = JsonSerializer.Serialize(name, TextOptions);
+        var quoted = JsonValue.Create(name).ToJsonString(TextOptions);
         var builder = new StringBuilder("['");
         for (var i = 1; i < quoted.Length - 1; i++)
         {

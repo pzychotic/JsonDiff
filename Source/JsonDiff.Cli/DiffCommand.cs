@@ -136,31 +136,33 @@ public static class DiffCommand
         TextWriter output, CompareRequest request, DiffResult result, IReadOnlyList<DiffHunk> hunks)
     {
         var summary = result.Summary;
-        var diff = new
+        var diff = new JsonObject
         {
-            left = request.LeftPath,
-            right = request.RightPath,
-            identical = summary.IsIdentical,
-            summary = new
+            ["left"] = request.LeftPath,
+            ["right"] = request.RightPath,
+            ["identical"] = summary.IsIdentical,
+            ["summary"] = new JsonObject
             {
-                summary.Modified,
-                summary.TypeChanged,
-                summary.LeftOnly,
-                summary.RightOnly,
-                summary.Total,
-                summary.Hidden,
+                ["modified"] = summary.Modified,
+                ["typeChanged"] = summary.TypeChanged,
+                ["leftOnly"] = summary.LeftOnly,
+                ["rightOnly"] = summary.RightOnly,
+                ["total"] = summary.Total,
+                ["hidden"] = summary.Hidden,
             },
-            hunks = hunks.Select(hunk => new
+            ["hunks"] = new JsonArray([.. hunks.Select(hunk => new JsonObject
             {
-                left = Side(hunk.LeftStart, hunk.LeftCount, hunk.LeftSource),
-                right = Side(hunk.RightStart, hunk.RightCount, hunk.RightSource),
-                rows = Enumerable.Range(hunk.StartRow, hunk.EndRow - hunk.StartRow + 1).Select(row => new
-                {
-                    left = Line(result.Left[row]),
-                    right = Line(result.Right[row]),
-                }),
-                changes = DiffHunks.ChangesIn(result, hunk.StartRow, hunk.EndRow).Select(c => Change(c, hunk.StartRow)),
-            }),
+                ["left"] = Side(hunk.LeftStart, hunk.LeftCount, hunk.LeftSource),
+                ["right"] = Side(hunk.RightStart, hunk.RightCount, hunk.RightSource),
+                ["rows"] = new JsonArray([.. Enumerable.Range(hunk.StartRow, hunk.EndRow - hunk.StartRow + 1)
+                    .Select(row => new JsonObject
+                    {
+                        ["left"] = Line(result.Left[row]),
+                        ["right"] = Line(result.Right[row]),
+                    })]),
+                ["changes"] = new JsonArray([.. DiffHunks.ChangesIn(result, hunk.StartRow, hunk.EndRow)
+                    .Select(c => Change(c, hunk.StartRow))]),
+            })]),
         };
         output.WriteLine(JsonOutput.Serialize(diff));
     }
@@ -169,8 +171,13 @@ public static class DiffCommand
     /// One side of a hunk: its display line range as in unified diff, and the lowest and highest source line of its
     /// rows (null when it has none).
     /// </summary>
-    private static object Side(int start, int count, LineSpan? source) =>
-        new { start, count, sourceFirst = source?.First, sourceLast = source?.Last };
+    private static JsonObject Side(int start, int count, LineSpan? source) => new()
+    {
+        ["start"] = start,
+        ["count"] = count,
+        ["sourceFirst"] = source?.First,
+        ["sourceLast"] = source?.Last,
+    };
 
     /// <summary>
     /// A change of a hunk whose first row is <paramref name="hunkStart"/>: its location on each side, as display text
@@ -234,8 +241,14 @@ public static class DiffCommand
     };
 
     /// <summary>Null for a gap, which has no line.</summary>
-    private static object? Line(DiffLine line) => line.DisplayLine is { } number
-        ? new { kind = KindName(line.Kind), displayLine = number, sourceLine = line.SourceLine, text = line.Text }
+    private static JsonObject? Line(DiffLine line) => line.DisplayLine is { } number
+        ? new JsonObject
+        {
+            ["kind"] = KindName(line.Kind),
+            ["displayLine"] = number,
+            ["sourceLine"] = line.SourceLine,
+            ["text"] = line.Text,
+        }
         : null;
 
     private static string KindName(DiffLineKind kind) => kind switch

@@ -53,3 +53,21 @@ jobs:
 
     - name: Test
       run: dotnet test Tests/JsonDiff.Core.Tests/JsonDiff.Core.Tests.csproj --configuration Release --verbosity normal
+
+  # The library and the CLI are marked trimmable and AOT-compatible; a native AOT publish of the CLI proves it, as
+  # it also runs the trim analysis over the referenced packages. Any warning fails the job.
+  aot:
+    name: Native AOT publish of the CLI
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Publish
+      run: dotnet publish Source/JsonDiff.Cli/JsonDiff.Cli.csproj --configuration Release --runtime linux-x64 -p:PublishAot=true -warnaserror
