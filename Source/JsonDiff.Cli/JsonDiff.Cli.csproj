@@ -9,7 +9,16 @@
     <!-- Lowercase, and distinct from JsonDiff.exe on case-insensitive file systems. -->
     <AssemblyName>jsondiff-cli</AssemblyName>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Ready for trimming and native AOT; CI checks it with a native AOT publish. The tool package itself stays
+         framework-dependent. -->
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+
+  <!-- The SDK only turns on the analyzers; the DLL says it is trimmable (as the .NET libraries do) only with these. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="IsTrimmable" Value="True" />
+    <AssemblyMetadata Include="IsAotCompatible" Value="True" />
+  </ItemGroup>
 
   <!-- Packed as a dotnet tool: dotnet tool install -g jsondiff-cli. Framework-dependent and RID-neutral, so one
        package runs on every OS with .NET 10 or later. -->
