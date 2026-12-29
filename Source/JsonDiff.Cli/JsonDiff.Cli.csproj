@@ -29,8 +29,8 @@
     <PackageId>jsondiff-cli</PackageId>
     <Title>JsonDiff CLI</Title>
     <Authors>pzychotic</Authors>
-    <Description>Structural diff of two JSON files for scripts and CI: difference stats, a unified diff of the pretty-printed files, one line per change, JSON, or an RFC 6902 JSON Patch, and applies JSON Patches and JSON Merge Patches to files. Match rules pair array elements by key and ignore members.</Description>
-    <PackageTags>json;diff;compare;patch;json-patch;rfc6902;cli;dotnet-tool</PackageTags>
+    <Description>Structural diff of two JSON files for scripts and CI: difference stats, a unified diff of the pretty-printed files, one line per change, JSON, or an RFC 6902 JSON Patch or RFC 7396 JSON Merge Patch, and applies both to files. Match rules pair array elements by key and ignore members.</Description>
+    <PackageTags>json;diff;compare;patch;json-patch;rfc6902;json-merge-patch;rfc7396;cli;dotnet-tool</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://pzychotic.github.io/JsonDiff/</PackageProjectUrl>
     <PackageReleaseNotes>https://pzychotic.github.io/JsonDiff/Changelog</PackageReleaseNotes>

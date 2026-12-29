@@ -56,6 +56,7 @@ elements paired by `ArrayKeys` are ignored when either one is.
 
 - `stats`, `diff`: all rules.
 - `patch`: only `ArrayKeys` (to make the patch smaller); ignore rules never apply, so the patch is exact.
+  With `--merge` none apply, and `--rules` is an error.
 - `apply`: none.
 
 ## Where rules come from

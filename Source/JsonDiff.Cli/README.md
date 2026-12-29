@@ -37,8 +37,8 @@ jsondiff-cli apply target.json patch.json [options]
 
 `stats` prints the number of differences by kind; `diff` prints a unified diff of the pretty-printed files; `patch`
 prints an RFC 6902 JSON Patch that turns the left file into the right one, exactly: of the match rules it uses only
-`ArrayKeys`, and numbers compare by their text. `apply` applies an RFC 6902 JSON Patch to a file, all or nothing,
-or with `--merge` an RFC 7396 JSON Merge Patch.
+`ArrayKeys`, and numbers compare by their text. `apply` applies an RFC 6902 JSON Patch to a file, all or nothing.
+With `--merge`, both use an RFC 7396 JSON Merge Patch instead.
 
 | Option | Commands | Description |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ or with `--merge` an RFC 7396 JSON Merge Patch.
 | `--changes` | `diff` | One line per change instead of hunks |
 | `--test` | `patch` | A `test` of the old value before every `remove` and `replace` |
 | `-o`, `--output <file>` | `patch`, `apply` | Write to a file instead of standard output; `apply` in the target's style |
-| `--merge` | `apply` | The patch is an RFC 7396 JSON Merge Patch |
+| `--merge` | `patch`, `apply` | Write or apply an RFC 7396 JSON Merge Patch; for `patch` not with `--rules` or `--test` |
 | `--check` | `apply` | Only check that the patch applies; write nothing |
 
 Exit code of `stats`, `diff` and `patch`: `0` identical, `1` different, `2` error. Of `apply`: `0` applied, `1` the
@@ -102,6 +102,11 @@ byte order mark. Comments in the target are not kept; if nothing changes, `-o` o
 `apply --merge` applies an RFC 7396 JSON Merge Patch, as `kubectl patch --type merge` takes it: objects merge, `null`
 removes a member, any other value, arrays included, replaces. It always applies, so exit code `1` does not occur. An RFC
 6902 patch given with `--merge` is an error, exit code `2`. Kubernetes' strategic merge patches are not supported.
+
+`patch --merge` writes one, as exact as a JSON Patch. If the right file has an object member that is `null` and was not
+before, which a merge patch cannot set, it writes nothing, names every such member and exits with `2`. A changed array is
+replaced as a whole, so no match rules are read. `--rules` and `--test` are errors with `--merge`. Identical files give
+`{}`, or if they are not objects, the document itself.
 
 ## Match rules
 
