@@ -28,6 +28,9 @@ public static class JsonPatchBuilder
     /// <summary>An RFC 6901 reference token: <c>~</c> as <c>~0</c>, <c>/</c> as <c>~1</c>.</summary>
     internal static string Token(string name) => name.Replace("~", "~0").Replace("/", "~1");
 
+    /// <summary>A scalar's JSON text as written, so numbers compare by their text.</summary>
+    internal static string Text(JsonNode? value) => value?.ToJsonString() ?? "null";
+
     private sealed class Builder(JsonDiffOptions options, bool test)
     {
         public List<JsonPatchOperation> Operations { get; } = [];
@@ -179,8 +182,5 @@ public static class JsonPatchBuilder
             if (test)
                 Operations.Add(new JsonPatchOperation(JsonPatchOperationKind.Test, path, value?.DeepClone()));
         }
-
-        /// <summary>A scalar's JSON text as written, so numbers compare by their text.</summary>
-        private static string Text(JsonNode? value) => value?.ToJsonString() ?? "null";
     }
 }
