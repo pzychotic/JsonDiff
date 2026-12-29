@@ -7,10 +7,12 @@ using JsonDiff.Core.Services;
 namespace JsonDiff.Cli;
 
 /// <param name="TargetPath">The JSON file to patch.</param>
-/// <param name="PatchPath">The RFC 6902 patch file, or <see cref="ApplyRequest.Stdin"/>.</param>
+/// <param name="PatchPath">The patch file, or <see cref="ApplyRequest.Stdin"/>.</param>
 /// <param name="OutputPath">The file to write the result to; null for standard output.</param>
 /// <param name="Check">Only check that the patch applies; write nothing.</param>
-public sealed record ApplyRequest(string TargetPath, string PatchPath, string? OutputPath = null, bool Check = false)
+/// <param name="Merge">The patch is an RFC 7396 JSON Merge Patch, not an RFC 6902 JSON Patch.</param>
+public sealed record ApplyRequest(string TargetPath, string PatchPath, string? OutputPath = null, bool Check = false,
+    bool Merge = false)
 {
     /// <summary>The patch path that reads the patch from standard input.</summary>
     public const string Stdin = "-";
@@ -18,7 +20,9 @@ public sealed record ApplyRequest(string TargetPath, string PatchPath, string? O
 
 /// <summary>
 /// Applies an RFC 6902 JSON Patch to a file, all or nothing; see <see cref="JsonPatchApplier"/>. Exit code 0 when it
-/// applies, 1 when it does not (a failed test, a missing path), 2 for an error, a malformed patch included.
+/// applies, 1 when it does not (a failed test, a missing path), 2 for an error, a malformed patch included. With
+/// <see cref="ApplyRequest.Merge"/> an RFC 7396 JSON Merge Patch, which always applies, so there is no exit code 1; see
+/// <see cref="JsonMergePatchApplier"/>.
 /// </summary>
 public static class ApplyCommand
 {
@@ -27,8 +31,9 @@ public static class ApplyCommand
         try
         {
             var target = TargetFile.Read(request.TargetPath);
-            var patch = ReadPatch(request.PatchPath, input);
-            var patched = JsonPatchApplier.Apply(target.Root, patch);
+            var patched = request.Merge
+                ? JsonMergePatchApplier.Apply(target.Root, ReadPatch(request.PatchPath, input, CheckMergePatch))
+                : JsonPatchApplier.Apply(target.Root, ReadPatch(request.PatchPath, input, ParseJsonPatch));
 
             if (request.Check)
                 return ExitCodes.Applied;
@@ -50,16 +55,47 @@ public static class ApplyCommand
         }
     }
 
-    private static IReadOnlyList<JsonPatchOperation> ReadPatch(string path, TextReader input)
+    /// <summary>The patch document, read by <paramref name="parse"/>, whose errors name the patch file.</summary>
+    private static T ReadPatch<T>(string path, TextReader input, Func<JsonNode?, T> parse)
     {
         var (name, text) = path == ApplyRequest.Stdin ? ("<stdin>", input.ReadToEnd()) : (path, File.ReadAllText(path));
         try
         {
-            return JsonPatchApplier.Parse(ParsedJson.Parse(text).Root);
+            return parse(ParsedJson.Parse(text).Root);
         }
         catch (JsonException ex)
         {
             throw new JsonException($"{name}: {ex.Message}", ex);
+        }
+    }
+
+    private static IReadOnlyList<JsonPatchOperation> ParseJsonPatch(JsonNode? patch) =>
+        patch is JsonObject
+            ? throw new JsonPatchFormatException(
+                "A JSON Patch must be an array of operations; use --merge for an RFC 7396 JSON Merge Patch.")
+            : JsonPatchApplier.Parse(patch);
+
+    /// <summary>
+    /// The patch itself, unless it is an RFC 6902 JSON Patch: as a merge patch, that would replace the whole target
+    /// with its list of operations. Any other array is taken as RFC 7396 says.
+    /// </summary>
+    private static JsonNode? CheckMergePatch(JsonNode? patch) =>
+        IsJsonPatch(patch)
+            ? throw new JsonException("This is an RFC 6902 JSON Patch, not a JSON Merge Patch; apply it without --merge.")
+            : patch;
+
+    private static bool IsJsonPatch(JsonNode? patch)
+    {
+        if (patch is not JsonArray { Count: > 0 })
+            return false;
+        try
+        {
+            JsonPatchApplier.Parse(patch);
+            return true;
+        }
+        catch (JsonPatchFormatException)
+        {
+            return false;
         }
     }
 }
