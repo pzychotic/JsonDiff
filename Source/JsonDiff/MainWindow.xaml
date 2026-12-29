@@ -104,7 +104,7 @@
                 <Button Content="Open Left…" Command="{Binding OpenLeftCommand}" ToolTip="Open Left (Ctrl+1)" />
                 <Button Content="Open Right…" Command="{Binding OpenRightCommand}" ToolTip="Open Right (Ctrl+2)" />
                 <Button Content="Apply Patch…" Command="{Binding ApplyPatchCommand}"
-                        ToolTip="Show an RFC 6902 JSON Patch applied to the left file (Ctrl+3)" />
+                        ToolTip="Show a JSON Patch (RFC 6902) or JSON Merge Patch (RFC 7396) applied to the left file (Ctrl+3)" />
                 <Button Content="Reload" Command="{Binding ReloadCommand}" ToolTip="Reload both files (F5)" />
                 <Separator />
                 <Button Content="Swap" Command="{Binding SwapCommand}" ToolTip="Swap left and right" />

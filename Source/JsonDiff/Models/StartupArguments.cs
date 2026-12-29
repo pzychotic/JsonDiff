@@ -2,7 +2,8 @@ namespace JsonDiff.Models;
 
 /// <summary>
 /// The command line: <c>JsonDiff.exe [left.json [right.json]]</c>, or <c>JsonDiff.exe left.json --patch patch.json</c>
-/// to show an RFC 6902 patch applied to the left file; <c>--patch</c> may come before or after the path.
+/// to show an RFC 6902 JSON Patch or RFC 7396 JSON Merge Patch applied to the left file; <c>--patch</c> may come before
+/// or after the path.
 /// </summary>
 /// <param name="Files">The files to load: the first into the left pane, the second into the right.</param>
 /// <param name="PatchPath">The patch to apply to the single file, or null.</param>

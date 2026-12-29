@@ -184,7 +184,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Loads <paramref name="leftPath"/> into the left pane and shows it with the RFC 6902 patch at
+    /// Loads <paramref name="leftPath"/> into the left pane and shows it with the patch at
     /// <paramref name="patchPath"/> applied in the right pane, e.g. from the command line.
     /// </summary>
     public void LoadPatch(string leftPath, string patchPath)
@@ -203,7 +203,7 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     private string? _patchPath;
 
-    /// <summary>The applied patch in short for the status bar, e.g. "patch.json: 7 operations (2 tests passed)."</summary>
+    /// <summary>The applied patch in short for the status bar, e.g. "patch.json: 7 operations (2 tests passed)." or "patch.json: merge patch."</summary>
     private string _patchStatus = "";
 
     [RelayCommand(CanExecute = nameof(CanApplyPatch))]
@@ -222,7 +222,8 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>
     /// Reads the patch and shows it applied to the left document in the right pane; on an error the right pane stays
-    /// empty and the error is shown.
+    /// empty and the error is shown. An array is an RFC 6902 JSON Patch, anything else an RFC 7396 JSON Merge Patch: a
+    /// merge patch may be an array too, but only to replace the whole document. The status bar tells which it is.
     /// </summary>
     private void TryApplyPatch()
     {
@@ -231,9 +232,19 @@ public partial class MainViewModel : ObservableObject
         _patchStatus = "";
         try
         {
-            var patch = JsonPatchApplier.Parse(_loader.Load(patchPath).Root);
-            Right.SetPatchResult(Left.FilePath!, patchPath, JsonPatchApplier.Apply(Left.Document!, patch));
-            _patchStatus = DescribePatch(Path.GetFileName(patchPath), patch);
+            var name = Path.GetFileName(patchPath);
+            var root = _loader.Load(patchPath).Root;
+            if (root is JsonArray)
+            {
+                var patch = JsonPatchApplier.Parse(root);
+                Right.SetPatchResult(Left.FilePath!, patchPath, JsonPatchApplier.Apply(Left.Document!, patch));
+                _patchStatus = DescribePatch(name, patch);
+            }
+            else
+            {
+                Right.SetPatchResult(Left.FilePath!, patchPath, JsonMergePatchApplier.Apply(Left.Document!, root));
+                _patchStatus = $"{name}: merge patch.";
+            }
         }
         catch (JsonPatchApplyException ex)
         {
