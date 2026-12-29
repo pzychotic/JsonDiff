@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using JsonDiff.Cli;
+using JsonDiff.Core.Services;
 
 namespace JsonDiff.Core.Tests.Cli;
 
@@ -628,6 +629,98 @@ public class CliAppTests
     }
 
     [Test]
+    public void Patch_Merge_RoundTripsWithApply()
+    {
+        var merge = Run("patch", Sample("package-left.json"), Sample("package-right.json"), "--merge");
+        WithFiles([merge.Output], files =>
+        {
+            var (exitCode, output, error) = Run("apply", Sample("package-left.json"), files[0], "--merge");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(merge.ExitCode, Is.EqualTo(ExitCodes.Different), merge.Error);
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Applied), error);
+                Assert.That(JsonNode.DeepEquals(JsonNode.Parse(output),
+                    JsonNode.Parse(File.ReadAllText(Sample("package-right.json")))), Is.True);
+            });
+        });
+    }
+
+    [TestCase("""{"a":1}""", """{"a":1}""", "{}\n", ExitCodes.Identical)]
+    [TestCase("[1]", "[1]", "[\n  1\n]\n", ExitCodes.Identical)]
+    [TestCase("[1]", "{}", "{}\n", ExitCodes.Different)]
+    [TestCase("1", "null", "null\n", ExitCodes.Different)]
+    [TestCase("""{"a":1,"b":2}""", """{"a":"ö"}""", "{\n  \"a\": \"ö\",\n  \"b\": null\n}\n", ExitCodes.Different)]
+    public void Patch_MergeOutput_WritesThePatchAndExitsByTheDifference(string left, string right, string expected, int expectedExitCode)
+    {
+        WithFiles([left, right, "old patch"], files =>
+        {
+            var (exitCode, output, error) = Run("patch", files[0], files[1], "--merge", "--no-rules", "-o", files[2]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(expectedExitCode), error);
+                Assert.That(output, Is.Empty);
+                Assert.That(File.ReadAllText(files[2]), Is.EqualTo(expected));
+            });
+        });
+    }
+
+    [Test]
+    public void Patch_MergeWithNewNulls_NamesThemAndWritesNothing()
+    {
+        WithFiles(["""{"a":1}""", """{"a":null,"b":{"c/d":null}}""", "old patch"], files =>
+        {
+            var (exitCode, output, error) = Run("patch", files[0], files[1], "--merge", "-o", files[2]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Error));
+                Assert.That(output, Is.Empty);
+                Assert.That(error.ReplaceLineEndings("\n"), Is.EqualTo(
+                    $"{files[1]}: a JSON Merge Patch cannot set a member to null:\n  /a\n  /b/c~1d\n" +
+                    "Use patch without --merge for an RFC 6902 JSON Patch.\n"));
+                Assert.That(File.ReadAllText(files[2]), Is.EqualTo("old patch"));
+            });
+        });
+    }
+
+    [Test]
+    public void Patch_MergeWithTestOrRules_IsAnError()
+    {
+        WithFiles(["""{"a":1}""", """{"a":2}""", "{}"], files =>
+        {
+            var test = Run("patch", files[0], files[1], "--merge", "--test");
+            var rules = Run("patch", files[0], files[1], "--merge", "--rules", files[2]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(test.ExitCode, Is.EqualTo(ExitCodes.Error));
+                Assert.That(test.Output, Is.Empty);
+                Assert.That(test.Error, Does.Contain("--test and --merge cannot be combined."));
+                Assert.That(rules.ExitCode, Is.EqualTo(ExitCodes.Error));
+                Assert.That(rules.Output, Is.Empty);
+                Assert.That(rules.Error, Does.Contain("--rules and --merge cannot be combined."));
+            });
+        });
+    }
+
+    /// <summary>A broken default rules file fails <c>patch</c>, but not <c>patch --merge</c>, which does not use it.</summary>
+    [TestCase(false, ExitCodes.Error)]
+    [TestCase(true, ExitCodes.Different)]
+    public void Patch_BrokenRulesFile_MattersOnlyWithoutMerge(bool merge, int expected)
+    {
+        WithFiles(["""{"a":1}""", """{"a":2}""", "{ not json"], files =>
+        {
+            var compare = new CompareRequest(files[0], files[1], new MatchRulesFileLoader([files[2]]), false, 0);
+            var error = new StringWriter();
+            var exitCode = PatchCommand.Run(new PatchRequest(compare, Merge: merge), new JsonFileLoader(), new StringWriter(), error);
+
+            Assert.That(exitCode, Is.EqualTo(expected), error.ToString());
+        });
+    }
+
+    [Test]
     public void Patch_Help_ListsItsOptionsOnly()
     {
         var (exitCode, output, _) = Run("patch", "--help");
@@ -635,7 +728,7 @@ public class CliAppTests
         Assert.Multiple(() =>
         {
             Assert.That(exitCode, Is.EqualTo(ExitCodes.Identical));
-            Assert.That(output, Does.Contain("--test").And.Contain("--rules <file>").And.Contain("--output <file>").And.Contain("RFC 6902"));
+            Assert.That(output, Does.Contain("--test").And.Contain("--merge").And.Contain("--rules <file>").And.Contain("--output <file>").And.Contain("RFC 6902"));
             Assert.That(output, Does.Not.Contain("--compare-numbers"));
         });
     }

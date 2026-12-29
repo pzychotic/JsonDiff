@@ -57,8 +57,8 @@ public static class CliApp
     private static RootCommand BuildRootCommand(TextReader input, TextWriter output, TextWriter error)
     {
         var root = new RootCommand(
-            "Compare two JSON files structurally, write and apply RFC 6902 JSON Patches, and apply RFC 7396 JSON " +
-            "Merge Patches. Exit code of stats, diff and patch: 0 identical, 1 different, 2 error; of apply: 0 applied, 1 does not apply, 2 error.");
+            "Compare two JSON files structurally, and write and apply RFC 6902 JSON Patches and RFC 7396 JSON Merge " +
+            "Patches. Exit code of stats, diff and patch: 0 identical, 1 different, 2 error; of apply: 0 applied, 1 does not apply, 2 error.");
         root.Subcommands.Add(BuildStatsCommand(output, error));
         root.Subcommands.Add(BuildDiffCommand(output, error));
         root.Subcommands.Add(BuildPatchCommand(output, error));
@@ -160,17 +160,33 @@ public static class CliApp
         var outputFile = new Option<FileInfo>("--output", "-o")
         {
             Description = "Write the patch to this file instead of standard output, unless there is an error: UTF-8, " +
-                          "non-ASCII unescaped, \\n line endings. Identical files write [].",
+                          "non-ASCII unescaped, \\n line endings. Identical files write a patch that changes " +
+                          "nothing, [] or with --merge {}.",
             HelpName = "file",
+        };
+        var merge = new Option<bool>("--merge")
+        {
+            Description = "Write an RFC 7396 JSON Merge Patch, which replaces a changed array as a whole and uses no " +
+                          "match rules. An error if it would have to set a member to null, which it cannot.",
         };
 
         var command = new Command("patch",
-            "Write an RFC 6902 JSON Patch that turns the left file into the right one. Of the match rules, only " +
-            "ArrayKeys apply, to keep the patch small; ignore rules do not, and numbers compare by their text.")
+            "Write an RFC 6902 JSON Patch, or with --merge an RFC 7396 JSON Merge Patch, that turns the left file into " +
+            "the right one. Of the match rules, only ArrayKeys apply, to keep the JSON Patch small; ignore rules do " +
+            "not, and numbers compare by their text.")
         {
-            test, outputFile,
+            merge, test, outputFile,
         };
         compare.AddTo(command);
+        command.Validators.Add(r =>
+        {
+            if (!r.GetValue(merge))
+                return;
+            if (r.GetValue(test))
+                r.AddError("--test and --merge cannot be combined.");
+            if (compare.HasRulesFile(r))
+                r.AddError("--rules and --merge cannot be combined.");
+        });
         command.Validators.Add(r =>
         {
             if (r.GetValue(outputFile) is { } file && compare.InputPaths(r).Any(path => OutputFile.IsSame(file.FullName, path)))
@@ -179,7 +195,7 @@ public static class CliApp
         command.SetAction(parseResult =>
         {
             var request = new PatchRequest(compare.GetRequest(parseResult), parseResult.GetValue(test),
-                parseResult.GetValue(outputFile)?.FullName);
+                parseResult.GetValue(outputFile)?.FullName, parseResult.GetValue(merge));
             return PatchCommand.Run(request, new JsonFileLoader(), output, error);
         });
         return command;
@@ -286,10 +302,13 @@ public static class CliApp
             }
             command.Validators.Add(r =>
             {
-                if (r.GetResult(_rules) is not null && r.GetValue(_noRules))
+                if (HasRulesFile(r) && r.GetValue(_noRules))
                     r.AddError("--rules and --no-rules cannot be combined.");
             });
         }
+
+        /// <summary>True if --rules is given.</summary>
+        public bool HasRulesFile(CommandResult result) => result.GetResult(_rules) is not null;
 
         /// <summary>The files given on the command line that the command reads: left, right and --rules.</summary>
         public IEnumerable<string> InputPaths(CommandResult result) =>
