@@ -81,12 +81,8 @@ public static class JsonPatchApplier
     /// </summary>
     /// <exception cref="JsonPatchFormatException">An operation's path or from is not a valid JSON Pointer.</exception>
     /// <exception cref="JsonPatchApplyException">An operation cannot be applied.</exception>
-    public static ParsedJson Apply(ParsedJson document, IReadOnlyList<JsonPatchOperation> patch)
-    {
-        var root = Apply(document.Root, patch);
-        var style = document.Text is { } text ? JsonTextStyle.Of(text) : new JsonTextStyle("\n", false, (' ', 2));
-        return ParsedJson.Parse(style.Format(root));
-    }
+    public static ParsedJson Apply(ParsedJson document, IReadOnlyList<JsonPatchOperation> patch) =>
+        ParsedJson.Parse(JsonTextStyle.Of(document).Format(Apply(document.Root, patch)));
 
     private static JsonPatchOperation ParseOperation(int index, JsonNode? node)
     {
