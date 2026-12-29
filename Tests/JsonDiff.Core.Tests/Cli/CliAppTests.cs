@@ -727,7 +727,8 @@ public class CliAppTests
         });
     }
 
-    [TestCase("""{"op":"remove","path":"/a"}""", "must be an array")]
+    [TestCase("""{"op":"remove","path":"/a"}""", "must be an array of operations; use --merge")]
+    [TestCase("1", "must be an array of operations.")]
     [TestCase("""[{"op":"delete","path":"/a"}]""", "patch[0]: unknown op \"delete\"")]
     [TestCase("""[{"op":"remove","path":"a"}]""", "is not a JSON Pointer")]
     [TestCase("[ not json", "")]
@@ -910,6 +911,120 @@ public class CliAppTests
     }
 
     [Test]
+    public void Apply_Merge_GivesThePatchedDocument()
+    {
+        WithFiles(["""{"a":1,"b":{"c":2,"d":3}}""", """{"b":{"c":null,"e":4}}"""], files =>
+        {
+            var (exitCode, output, error) = Run("apply", files[0], files[1], "--merge");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Applied), error);
+                Assert.That(JsonNode.Parse(output)!.ToJsonString(), Is.EqualTo("""{"a":1,"b":{"d":3,"e":4}}"""));
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_MergeFromStdin_GivesThePatchedDocument()
+    {
+        WithFiles(["""{"a":1}"""], files =>
+        {
+            var (exitCode, output, _) = RunWithInput("""{"b":2}""", "apply", files[0], "-", "--merge");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Applied));
+                Assert.That(JsonNode.Parse(output)!.ToJsonString(), Is.EqualTo("""{"a":1,"b":2}"""));
+            });
+        });
+    }
+
+    [TestCase("""{"b":2}""", ExitCodes.Applied)]
+    [TestCase("not json", ExitCodes.Error)]
+    [TestCase("""[{"op":"remove","path":"/a"}]""", ExitCodes.Error)]
+    public void Apply_MergeCheck_PrintsNothing(string patch, int expected)
+    {
+        WithFiles(["""{"a":1}""", patch], files =>
+        {
+            var (exitCode, output, _) = Run("apply", files[0], files[1], "--merge", "--check");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(expected));
+                Assert.That(output, Is.Empty);
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_MergeOutput_WritesInTheTargetsStyle()
+    {
+        WithFiles(["{\r\n    \"a\": 1,\r\n    \"b\": 2\r\n}\r\n", """{"a":"ö","b":null}"""], files =>
+        {
+            var (exitCode, output, error) = Run("apply", files[0], files[1], "--merge", "-o", files[0]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Applied), error);
+                Assert.That(output, Is.Empty);
+                Assert.That(File.ReadAllText(files[0]), Is.EqualTo("{\r\n    \"a\": \"ö\"\r\n}\r\n"));
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_MergeOutputToTheTarget_UnchangedDocument_LeavesTheFileUntouched()
+    {
+        const string target = "{\n  // keep me\n  \"a\": 1,\n}\n";
+        WithFiles([target, """{"a":1,"x":null}"""], files =>
+        {
+            var (exitCode, _, _) = Run("apply", files[0], files[1], "--merge", "-o", files[0]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Applied));
+                Assert.That(File.ReadAllText(files[0]), Is.EqualTo(target));
+            });
+        });
+    }
+
+    [Test]
+    public void Apply_MergeWithAJsonPatch_IsAnErrorAndWritesNothing()
+    {
+        const string target = """{"a":1}""";
+        WithFiles([target, """[{"op":"remove","path":"/a"}]"""], files =>
+        {
+            var (exitCode, _, error) = Run("apply", files[0], files[1], "--merge", "-o", files[0]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Error));
+                Assert.That(error, Does.StartWith(files[1] + ": ").And.Contain("without --merge"));
+                Assert.That(File.ReadAllText(files[0]), Is.EqualTo(target));
+            });
+        });
+    }
+
+    [TestCase("[]")]
+    [TestCase("[1,2]")]
+    [TestCase("""[{"op":"delete","path":"/a"}]""")]
+    [TestCase("null")]
+    public void Apply_MergeWithAnyOtherValue_ReplacesTheDocument(string patch)
+    {
+        WithFiles(["""{"a":1}""", patch, ""], files =>
+        {
+            var (exitCode, _, error) = Run("apply", files[0], files[1], "--merge", "-o", files[2]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(ExitCodes.Applied), error);
+                Assert.That(File.ReadAllText(files[2]), Is.EqualTo(patch));
+            });
+        });
+    }
+
+    [Test]
     public void Apply_Help_ListsItsOptionsAndExitCodes()
     {
         var (exitCode, output, _) = Run("apply", "--help");
@@ -917,7 +1032,7 @@ public class CliAppTests
         Assert.Multiple(() =>
         {
             Assert.That(exitCode, Is.EqualTo(ExitCodes.Identical));
-            Assert.That(output, Does.Contain("--output").And.Contain("--check").And.Contain("1 does not apply"));
+            Assert.That(output, Does.Contain("--output").And.Contain("--check").And.Contain("--merge").And.Contain("1 does not apply"));
             Assert.That(output, Does.Not.Contain("--rules"));
         });
     }

@@ -37,7 +37,8 @@ jsondiff-cli apply target.json patch.json [options]
 
 `stats` prints the number of differences by kind; `diff` prints a unified diff of the pretty-printed files; `patch`
 prints an RFC 6902 JSON Patch that turns the left file into the right one, exactly: of the match rules it uses only
-`ArrayKeys`, and numbers compare by their text. `apply` applies an RFC 6902 JSON Patch to a file, all or nothing.
+`ArrayKeys`, and numbers compare by their text. `apply` applies an RFC 6902 JSON Patch to a file, all or nothing,
+or with `--merge` an RFC 7396 JSON Merge Patch.
 
 | Option | Commands | Description |
 | --- | --- | --- |
@@ -50,10 +51,11 @@ prints an RFC 6902 JSON Patch that turns the left file into the right one, exact
 | `--changes` | `diff` | One line per change instead of hunks |
 | `--test` | `patch` | A `test` of the old value before every `remove` and `replace` |
 | `-o`, `--output <file>` | `patch`, `apply` | Write to a file instead of standard output; `apply` in the target's style |
+| `--merge` | `apply` | The patch is an RFC 7396 JSON Merge Patch |
 | `--check` | `apply` | Only check that the patch applies; write nothing |
 
 Exit code of `stats`, `diff` and `patch`: `0` identical, `1` different, `2` error. Of `apply`: `0` applied, `1` the
-patch does not apply, `2` error.
+patch does not apply (never with `--merge`), `2` error.
 
 ```
 $ jsondiff-cli diff package-left.json package-right.json --changes
@@ -96,6 +98,10 @@ Use `-o` rather than redirecting standard output: `> config.json` empties the fi
 only when the whole patch applies, replacing the file at once, as UTF-8 in the target's line endings, indentation and
 byte order mark. Comments in the target are not kept; if nothing changes, `-o` onto the target leaves it untouched.
 `--check` only checks that the patch applies, with the same exit codes.
+
+`apply --merge` applies an RFC 7396 JSON Merge Patch, as `kubectl patch --type merge` takes it: objects merge, `null`
+removes a member, any other value, arrays included, replaces. It always applies, so exit code `1` does not occur. An RFC
+6902 patch given with `--merge` is an error, exit code `2`. Kubernetes' strategic merge patches are not supported.
 
 ## Match rules
 

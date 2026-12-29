@@ -361,6 +361,21 @@ public class MainViewModelTests
     }
 
     [Test]
+    public void LoadPatch_Object_IsAppliedAsAMergePatch()
+    {
+        var vm = CreateWithPatch("""{"x":null,"y":3}""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Right.IsPatchResult, Is.True);
+            Assert.That(vm.Right.FileName, Is.EqualTo("a.json + p.json"));
+            Assert.That(vm.Summary, Is.EqualTo(new DiffSummary(1, 0, 1, 0)));
+            Assert.That(vm.StatusText, Does.EndWith(" · p.json: merge patch."));
+            Assert.That(_dialogs.Errors, Is.Empty);
+        });
+    }
+
+    [Test]
     public void LoadPatch_ResultIsLaidOutLikeTheLeftFile()
     {
         _loader.Files["a.json"] = "{\r\n\t\"x\": 1,\r\n\t\"y\": 2\r\n}\r\n";
@@ -397,7 +412,7 @@ public class MainViewModelTests
         });
     }
 
-    [TestCase("""{"op":"add"}""")]
+    [TestCase("""[{"op":"add"}]""")]
     [TestCase("""not json""")]
     public void LoadPatch_MalformedPatch_ShowsAnError(string patch)
     {
@@ -479,6 +494,24 @@ public class MainViewModelTests
         {
             Assert.That(vm.Right.IsPatchResult, Is.True);
             Assert.That(vm.Summary, Is.EqualTo(new DiffSummary(0, 0, 1, 0)));
+        });
+    }
+
+    [Test]
+    public void Reload_PatchOfTheOtherKind_IsDetectedAgain()
+    {
+        var vm = CreateWithPatch();
+
+        _loader.Files["p.json"] = """{"y":4}""";
+        vm.ReloadCommand.Execute(null);
+        var merge = vm.StatusText;
+        _loader.Files["p.json"] = ReplaceY;
+        vm.ReloadCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(merge, Does.EndWith(" · p.json: merge patch."));
+            Assert.That(vm.StatusText, Does.EndWith(" · p.json: 2 operations (1 test passed)."));
         });
     }
 
@@ -573,6 +606,17 @@ public class MainViewModelTests
         vm.Start(StartupArguments.Parse(["--patch", "p.json", "a.json"]));
 
         Assert.That(vm.Right.FileName, Is.EqualTo("a.json + p.json"));
+    }
+
+    [Test]
+    public void Start_PatchArgumentWithAMergePatch_LoadsThePatch()
+    {
+        _loader.Files["p.json"] = """{"y":3}""";
+        var vm = Create();
+
+        vm.Start(StartupArguments.Parse(["a.json", "--patch", "p.json"]));
+
+        Assert.That(vm.StatusText, Is.EqualTo("1 difference: 1 modified · p.json: merge patch."));
     }
 
     [Test]

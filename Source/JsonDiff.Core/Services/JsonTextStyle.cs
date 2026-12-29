@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using JsonDiff.Core.Models;
 
 namespace JsonDiff.Core.Services;
 
@@ -19,6 +20,10 @@ public sealed record JsonTextStyle(string NewLine, bool TrailingNewLine, (char C
         var indent = text.TrimEnd().Contains('\n') ? Indentation(text) : ((char, int)?)null;
         return new JsonTextStyle(newLine, text.EndsWith('\n'), indent);
     }
+
+    /// <summary>The style of the text <paramref name="document"/> was parsed from; two spaces if it has none.</summary>
+    internal static JsonTextStyle Of(ParsedJson document) =>
+        document.Text is { } text ? Of(text) : new JsonTextStyle("\n", false, (' ', 2));
 
     /// <summary>
     /// <paramref name="document"/> as text in this style, non-ASCII characters unescaped. Member names and number

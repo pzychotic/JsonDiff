@@ -1,13 +1,13 @@
 ---
 name: jsondiff-cli
-description: Compare two JSON files structurally and create or apply RFC 6902 JSON Patches with the jsondiff-cli .NET tool. Use this skill whenever the user wants to know what changed between two JSON files (configs, appsettings, package.json, API responses, exported data, snapshots), wants a diff that ignores key order, array reordering, timestamps or float noise, wants a JSON Patch generated from two versions, wants to apply a JSON Patch to a file, or wants a CI step that fails when JSON drifts. Use it even if the user does not name jsondiff-cli, and prefer it over `diff`/`git diff` on JSON or ad-hoc scripts.
+description: Compare two JSON files structurally and create or apply RFC 6902 JSON Patches, or apply RFC 7396 JSON Merge Patches, with the jsondiff-cli .NET tool. Use this skill whenever the user wants to know what changed between two JSON files (configs, appsettings, package.json, API responses, exported data, snapshots), wants a diff that ignores key order, array reordering, timestamps or float noise, wants a JSON Patch generated from two versions, wants to apply a JSON Patch or JSON Merge Patch to a file, or wants a CI step that fails when JSON drifts. Use it even if the user does not name jsondiff-cli, and prefer it over `diff`/`git diff` on JSON or ad-hoc scripts.
 ---
 
 # jsondiff-cli
 
 `jsondiff-cli` compares JSON by structure, not by text: objects by key, arrays aligned like a text diff or paired by
 key values. It reports differences with JSONPath-style locations, writes RFC 6902 JSON Patches, and applies them all
-or nothing. Runs on Windows, Linux and macOS with .NET 10 or later.
+or nothing. It also applies RFC 7396 JSON Merge Patches. Runs on Windows, Linux and macOS with .NET 10 or later.
 
 ## 1. Get the tool
 
@@ -38,6 +38,7 @@ before them to reach the tool: `dotnet dnx jsondiff-cli -- --help`.
 | What changed, to process further | `diff left.json right.json --json` (see `references/output.md`) |
 | Turn left into right as a patch | `patch left.json right.json -o change.patch.json` |
 | Apply a patch to a file | `apply target.json change.patch.json -o target.json` |
+| Apply a JSON Merge Patch to a file | `apply target.json change.json --merge -o target.json` |
 | Would a patch apply? | `apply target.json change.patch.json --check` |
 
 For a summary to the user, `diff --changes` is usually the best first call: each line is a location and its values,
@@ -49,7 +50,7 @@ locations like `$.items[id=42]` or `$.tags[2→3]` and the `(source …)` line n
 | Command | `0` | `1` | `2` |
 | --- | --- | --- | --- |
 | `stats`, `diff`, `patch` | identical | different | error (missing file, invalid JSON, bad option) |
-| `apply` | applied | patch does not fit this file (failed `test`, missing path) | error (malformed patch, I/O) |
+| `apply` | applied | patch does not fit this file (failed `test`, missing path); never with `--merge` | error (malformed patch, I/O) |
 
 Exit code `1` from `diff` is the normal answer "they differ", so don't report it as a failure or retry. In shell
 scripts with `set -e`, and in CI, handle `1` explicitly when differences are expected. Errors go to standard error.
@@ -109,6 +110,18 @@ make the patch smaller (a reordered keyed element becomes one `move`). Identical
   `apply` reads it. `-o` keeps the target's line endings, indentation and BOM, and leaves it untouched if nothing
   changes. Comments in the target are not kept.
 - Without `-o` the patched document goes to standard output.
+
+`apply --merge` takes an RFC 7396 JSON Merge Patch instead: a partial document in which objects merge, `null` removes a
+member, and any other value, arrays included, replaces.
+
+- Use `--merge` only when the patch is known to be a merge patch: the user says so, it is for `kubectl patch --type merge`
+  or `application/merge-patch+json`. Never guess it or add it just to get past an error: every JSON value is a valid
+  merge patch, so a wrong file is applied without complaint. If unsure, ask.
+- A Kubernetes strategic merge patch (the `kubectl patch` default) looks the same but merges some lists; it is not
+  supported, and `--merge` would replace those lists.
+- It cannot fail on a drifted file, so `--check` says nothing about the target. Compare the result with the target
+  (`diff --changes`) to see what it changes.
+- `patch` does not write merge patches.
 
 Typical review-then-deploy flow:
 

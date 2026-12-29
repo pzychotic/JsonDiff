@@ -57,8 +57,8 @@ public static class CliApp
     private static RootCommand BuildRootCommand(TextReader input, TextWriter output, TextWriter error)
     {
         var root = new RootCommand(
-            "Compare two JSON files structurally, and write and apply RFC 6902 JSON Patches. Exit code of stats, " +
-            "diff and patch: 0 identical, 1 different, 2 error; of apply: 0 applied, 1 does not apply, 2 error.");
+            "Compare two JSON files structurally, write and apply RFC 6902 JSON Patches, and apply RFC 7396 JSON " +
+            "Merge Patches. Exit code of stats, diff and patch: 0 identical, 1 different, 2 error; of apply: 0 applied, 1 does not apply, 2 error.");
         root.Subcommands.Add(BuildStatsCommand(output, error));
         root.Subcommands.Add(BuildDiffCommand(output, error));
         root.Subcommands.Add(BuildPatchCommand(output, error));
@@ -190,7 +190,8 @@ public static class CliApp
         var target = new Argument<FileInfo>("target") { Description = "The JSON file to patch." }.AcceptExistingOnly();
         var patch = new Argument<string>("patch")
         {
-            Description = $"The RFC 6902 JSON Patch file; {ApplyRequest.Stdin} to read it from standard input.",
+            Description = $"The patch file, an RFC 6902 JSON Patch unless --merge is given; {ApplyRequest.Stdin} to read it " +
+                          "from standard input.",
         };
         patch.Validators.Add(r =>
         {
@@ -209,12 +210,17 @@ public static class CliApp
         {
             Description = "Only check that the patch applies; write nothing.",
         };
+        var merge = new Option<bool>("--merge")
+        {
+            Description = "The patch is an RFC 7396 JSON Merge Patch: objects merge, null removes a member, any other " +
+                          "value replaces. It always applies, so exit code 1 does not occur.",
+        };
 
         var command = new Command("apply",
-            "Apply an RFC 6902 JSON Patch to a JSON file, all or nothing, and write the result. Exit code: 0 applied, " +
-            "1 does not apply (a failed test, a missing path), 2 error (a malformed patch included).")
+            "Apply an RFC 6902 JSON Patch, or with --merge an RFC 7396 JSON Merge Patch, to a JSON file, all or " +
+            "nothing, and write the result. Exit code: 0 applied, 1 does not apply (a failed test, a missing path), 2 error (a malformed patch included).")
         {
-            target, patch, outputFile, check,
+            target, patch, merge, outputFile, check,
         };
         command.Validators.Add(r =>
         {
@@ -224,7 +230,8 @@ public static class CliApp
         command.SetAction(parseResult =>
         {
             var request = new ApplyRequest(parseResult.GetValue(target)!.FullName, parseResult.GetValue(patch)!,
-                parseResult.GetValue(outputFile)?.FullName, parseResult.GetValue(check));
+                parseResult.GetValue(outputFile)?.FullName, parseResult.GetValue(check),
+                parseResult.GetValue(merge));
             return ApplyCommand.Run(request, input, output, error);
         });
         return command;
