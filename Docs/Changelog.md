@@ -14,6 +14,7 @@ All notable changes to JsonDiff are documented in this file.
 - CLI: `patch --merge` writes an RFC 7396 JSON Merge Patch that turns the left file into the right one
 - CLI: `apply --merge` applies an RFC 7396 JSON Merge Patch
 - App: patch review also takes RFC 7396 JSON Merge Patches, told apart from JSON Patches by their shape
+- Skills: `jsondiff-cli` agent skill covers writing and applying JSON Merge Patches, which need v0.13.0 or later
 
 ### Internal Changes
 
