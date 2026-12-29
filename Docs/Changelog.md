@@ -7,7 +7,7 @@ title: Changelog
 
 All notable changes to JsonDiff are documented in this file.
 
-## Unreleased
+## v0.13.0 - 2026-12-29
 
 ### User-Visible Changes
 
