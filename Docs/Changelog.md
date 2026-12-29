@@ -7,6 +7,18 @@ title: Changelog
 
 All notable changes to JsonDiff are documented in this file.
 
+## Unreleased
+
+### User-Visible Changes
+
+- CLI: `apply --merge` applies an RFC 7396 JSON Merge Patch
+- App: patch review also takes RFC 7396 JSON Merge Patches, told apart from JSON Patches by their shape
+
+### Internal Changes
+
+- Core: `JsonMergePatchApplier` applies the merge patch
+- Tests: RFC 7396 Appendix A examples
+
 ## v0.12.0 - 2026-12-20
 
 ### Internal Changes

@@ -23,9 +23,9 @@ A JSON diff viewer.
 - Changes-only view that folds unchanged lines, with adjustable context
 - Overview bar showing all differences at a glance; click or drag to scroll
 - Source line numbers of the file as written, or of the pretty-printed view
-- Patch review: an RFC 6902 JSON Patch applied to the left file in memory, shown as a diff
+- Patch review: an RFC 6902 JSON Patch or RFC 7396 JSON Merge Patch applied to the left file in memory, shown as a diff
 - Light, Dark and System themes
-- `jsondiff-cli` for scripts and CI: stats, unified diff, one line per change, JSON; writes and applies RFC 6902 JSON Patches
+- `jsondiff-cli` for scripts and CI: stats, unified diff, one line per change, JSON; writes and applies RFC 6902 JSON Patches, applies RFC 7396 JSON Merge Patches
 - An agent skill that teaches AI coding agents to use `jsondiff-cli`
 
 ## Installation
@@ -83,7 +83,7 @@ View options and the theme are remembered between runs.
 | --- | --- |
 | <kbd>Ctrl</kbd>+<kbd>1</kbd> | Open the left file |
 | <kbd>Ctrl</kbd>+<kbd>2</kbd> | Open the right file |
-| <kbd>Ctrl</kbd>+<kbd>3</kbd> | Apply a JSON Patch to the left file and show the result on the right |
+| <kbd>Ctrl</kbd>+<kbd>3</kbd> | Apply a JSON Patch or JSON Merge Patch to the left file and show the result on the right |
 | <kbd>F5</kbd> | Reload both files and the match rules |
 | <kbd>F8</kbd> / <kbd>Shift</kbd>+<kbd>F8</kbd> | Next / previous difference |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Find |
@@ -102,9 +102,14 @@ apply.
 The diff shows what the patch changes, not how: a `move` shows as a removal and an addition, a `test` or a `copy` whose
 value is already there shows nothing. The match rules apply as in any comparison. If the patch does not apply, an
 error names the operation as `apply` does, and the right pane stays empty. <kbd>F5</kbd> reads the file and the patch
-again, opening another left file applies the patch to it, and opening a right file ends the review. Only RFC 6902
-patches are read: not JSON Merge Patches (RFC 7396) or Kubernetes' strategic merge patches. To write the result to a
-file, use `jsondiff-cli apply`.
+again, opening another left file applies the patch to it, and opening a right file ends the review. To write the result
+to a file, use `jsondiff-cli apply`.
+
+RFC 7396 JSON Merge Patches, as `kubectl patch --type merge` takes them, are reviewed the same way. The app tells the two
+apart by their shape: an array is a JSON Patch, anything else a merge patch, for which the status bar says
+`patch.json: merge patch` instead of the number of operations. A merge patch that is an array, which can only replace the
+whole document, is therefore not supported here, only in `jsondiff-cli apply --merge`. Kubernetes' strategic merge
+patches, the default of `kubectl patch`, are not supported: they look like merge patches, but merge some lists.
 
 ### Match Rules
 
@@ -144,7 +149,7 @@ jsondiff-cli apply target.json patch.json [options]
 
 `stats` prints the number of differences by kind and how many the ignore rules hide; `diff` prints a unified diff of
 the pretty-printed files; `patch` prints a [JSON Patch](#json-patch) that turns the left file into the right one;
-`apply` [applies](#applying-a-patch) a JSON Patch to a file.
+`apply` [applies](#applying-a-patch) a JSON Patch, or with `--merge` a JSON Merge Patch, to a file.
 Run `jsondiff-cli <command> --help` for the options of each command.
 
 | Option | Commands | Description |
@@ -158,10 +163,11 @@ Run `jsondiff-cli <command> --help` for the options of each command.
 | `--changes` | `diff` | One line per change instead of hunks |
 | `--test` | `patch` | A `test` of the old value before every `remove` and `replace` |
 | `-o`, `--output <file>` | `patch`, `apply` | Write to a file instead of standard output; `apply` in the target's style |
+| `--merge` | `apply` | The patch is an RFC 7396 JSON Merge Patch |
 | `--check` | `apply` | Only check that the patch applies; write nothing |
 
 Exit code of `stats`, `diff` and `patch`: `0` identical, `1` different, `2` error. Of `apply`: `0` applied, `1` the
-patch does not apply, `2` error.
+patch does not apply (never with `--merge`), `2` error.
 
 #### Output
 
@@ -272,6 +278,21 @@ name the target itself. It writes UTF-8 without escaping, in the style of the ta
 newline, byte order mark and indentation, or on one line if the target is. Comments and other formatting of the target
 are not kept, so if the document does not change, `-o` onto the target leaves the file untouched. `--check` only
 checks that the patch applies, with the same exit codes, and writes nothing.
+
+##### Merge patches
+
+`apply --merge` applies an [RFC 7396](https://datatracker.ietf.org/doc/html/rfc7396) JSON Merge Patch instead, the format
+of `kubectl patch --type merge` and of REST APIs that take `application/merge-patch+json`: a partial document, in which
+objects merge recursively, `null` removes a member, and any other value, arrays included, replaces.
+
+```
+jsondiff-cli apply deployment.json change.json --merge -o deployment.json
+```
+
+The option is needed because the format cannot be told from the file for certain: any JSON value is a merge patch. A
+merge patch always applies, so exit code `1` does not occur, and `--check` only finds files that cannot be read or are not
+valid JSON. An RFC 6902 patch given with `--merge` is an error, exit code `2`, as it would replace the whole file with its
+list of operations. All else, the output included, is as above. `patch` does not write merge patches.
 
 ## Dependencies
 
