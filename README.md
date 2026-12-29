@@ -25,7 +25,7 @@ See the [Changelog](Docs/Changelog.md) for release notes.
 - Source line numbers of the file as written, or of the pretty-printed view
 - Patch review: an RFC 6902 JSON Patch or RFC 7396 JSON Merge Patch applied to the left file in memory, shown as a diff
 - Light, Dark and System themes
-- `jsondiff-cli` for scripts and CI: stats, unified diff, one line per change, JSON; writes and applies RFC 6902 JSON Patches, applies RFC 7396 JSON Merge Patches
+- `jsondiff-cli` for scripts and CI: stats, unified diff, one line per change, JSON; writes and applies RFC 6902 JSON Patches and RFC 7396 JSON Merge Patches
 - An agent skill that teaches AI coding agents to use `jsondiff-cli`
 
 ## Installation
@@ -149,7 +149,8 @@ jsondiff-cli apply target.json patch.json [options]
 
 `stats` prints the number of differences by kind and how many the ignore rules hide; `diff` prints a unified diff of
 the pretty-printed files; `patch` prints a [JSON Patch](#json-patch) that turns the left file into the right one;
-`apply` [applies](#applying-a-patch) a JSON Patch, or with `--merge` a JSON Merge Patch, to a file.
+`apply` [applies](#applying-a-patch) a JSON Patch to a file. With `--merge`, both use a [JSON Merge Patch](#merge-patches)
+instead.
 Run `jsondiff-cli <command> --help` for the options of each command.
 
 | Option | Commands | Description |
@@ -163,7 +164,7 @@ Run `jsondiff-cli <command> --help` for the options of each command.
 | `--changes` | `diff` | One line per change instead of hunks |
 | `--test` | `patch` | A `test` of the old value before every `remove` and `replace` |
 | `-o`, `--output <file>` | `patch`, `apply` | Write to a file instead of standard output; `apply` in the target's style |
-| `--merge` | `apply` | The patch is an RFC 7396 JSON Merge Patch |
+| `--merge` | `patch`, `apply` | Write or apply an RFC 7396 JSON Merge Patch; for `patch` not with `--rules` or `--test` |
 | `--check` | `apply` | Only check that the patch applies; write nothing |
 
 Exit code of `stats`, `diff` and `patch`: `0` identical, `1` different, `2` error. Of `apply`: `0` applied, `1` the
@@ -279,20 +280,34 @@ newline, byte order mark and indentation, or on one line if the target is. Comme
 are not kept, so if the document does not change, `-o` onto the target leaves the file untouched. `--check` only
 checks that the patch applies, with the same exit codes, and writes nothing.
 
-##### Merge patches
+#### Merge patches
 
-`apply --merge` applies an [RFC 7396](https://datatracker.ietf.org/doc/html/rfc7396) JSON Merge Patch instead, the format
-of `kubectl patch --type merge` and of REST APIs that take `application/merge-patch+json`: a partial document, in which
-objects merge recursively, `null` removes a member, and any other value, arrays included, replaces.
+With `--merge`, `patch` writes and `apply` applies an [RFC 7396](https://datatracker.ietf.org/doc/html/rfc7396) JSON
+Merge Patch instead, the format of `kubectl patch --type merge` and of REST APIs that take
+`application/merge-patch+json`: a partial document, in which objects merge recursively, `null` removes a member, and any
+other value, arrays included, replaces.
 
 ```
+jsondiff-cli patch deployment.json deployment-new.json --merge -o change.json
 jsondiff-cli apply deployment.json change.json --merge -o deployment.json
 ```
 
-The option is needed because the format cannot be told from the file for certain: any JSON value is a merge patch. A
-merge patch always applies, so exit code `1` does not occur, and `--check` only finds files that cannot be read or are not
-valid JSON. An RFC 6902 patch given with `--merge` is an error, exit code `2`, as it would replace the whole file with its
-list of operations. All else, the output included, is as above. `patch` does not write merge patches.
+`patch --merge` compares as exactly as `patch`, and its output and exit codes are the same. What differs comes from the
+format:
+
+- It cannot set an object member to `null`, as that removes it. If the right file has such a member, at any depth, that is
+  not already `null` in the left one, `patch --merge` writes nothing, names every one by its JSON Pointer and exits with
+  `2`; use `patch` without `--merge`. A `null` inside an array is no problem.
+- A changed array is replaced as a whole, so match rules have nothing to do: `--rules` is an error with `--merge`, and the
+  default rules file is not read.
+- It has no tests, so `--test` is an error with `--merge`, and the patch applies to any file, changed since or not.
+- Identical files give `{}`, or if they are not objects, the document itself, since `{}` would turn it into an object. So a
+  merge patch between two JSON Patch files is a JSON Patch too, which `apply --merge` refuses, as described below.
+
+For `apply`, the option is needed because the format cannot be told from the file for certain: any JSON value is a merge
+patch. A merge patch always applies, so exit code `1` does not occur, and `--check` only finds files that cannot be read or
+are not valid JSON. An RFC 6902 patch given with `--merge` is an error, exit code `2`, as it would replace the whole file
+with its list of operations. All else, the output included, is as above.
 
 ## Project layout
 

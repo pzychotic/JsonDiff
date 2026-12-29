@@ -1,8 +1,8 @@
 # JsonDiff
 
 > Structural diff of JSON files: a side-by-side viewer for Windows, and jsondiff-cli, a .NET tool for Windows, Linux
-> and macOS that compares two JSON files, writes an RFC 6902 JSON Patch from them, and applies JSON Patches
-> and RFC 7396 JSON Merge Patches (`apply --merge`) to files.
+> and macOS that compares two JSON files, writes an RFC 6902 JSON Patch or RFC 7396 JSON Merge Patch
+> (`--merge`) from them, and applies both to files.
 
 jsondiff-cli compares objects by key and aligns array elements like a text diff, or pairs them by key values with
 match rules, which can also ignore members and whole elements. It reports differences with JSONPath-style locations.

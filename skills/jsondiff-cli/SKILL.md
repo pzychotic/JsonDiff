@@ -1,13 +1,13 @@
 ---
 name: jsondiff-cli
-description: Compare two JSON files structurally and create or apply RFC 6902 JSON Patches, or apply RFC 7396 JSON Merge Patches, with the jsondiff-cli .NET tool. Use this skill whenever the user wants to know what changed between two JSON files (configs, appsettings, package.json, API responses, exported data, snapshots), wants a diff that ignores key order, array reordering, timestamps or float noise, wants a JSON Patch generated from two versions, wants to apply a JSON Patch or JSON Merge Patch to a file, or wants a CI step that fails when JSON drifts. Use it even if the user does not name jsondiff-cli, and prefer it over `diff`/`git diff` on JSON or ad-hoc scripts.
+description: Compare two JSON files structurally and create or apply RFC 6902 JSON Patches or RFC 7396 JSON Merge Patches with the jsondiff-cli .NET tool. Use this skill whenever the user wants to know what changed between two JSON files (configs, appsettings, package.json, API responses, exported data, snapshots), wants a diff that ignores key order, array reordering, timestamps or float noise, wants a JSON Patch or JSON Merge Patch generated from two versions, wants to apply a JSON Patch or JSON Merge Patch to a file, or wants a CI step that fails when JSON drifts. Use it even if the user does not name jsondiff-cli, and prefer it over `diff`/`git diff` on JSON or ad-hoc scripts.
 ---
 
 # jsondiff-cli
 
 `jsondiff-cli` compares JSON by structure, not by text: objects by key, arrays aligned like a text diff or paired by
 key values. It reports differences with JSONPath-style locations, writes RFC 6902 JSON Patches, and applies them all
-or nothing. It also applies RFC 7396 JSON Merge Patches. Runs on Windows, Linux and macOS with .NET 10 or later.
+or nothing. It also writes and applies RFC 7396 JSON Merge Patches. Runs on Windows, Linux and macOS with .NET 10 or later.
 
 ## 1. Get the tool
 
@@ -37,6 +37,7 @@ before them to reach the tool: `dotnet dnx jsondiff-cli -- --help`.
 | What changed, in context | `diff left.json right.json` (unified diff of the pretty-printed files, `-U <n>` context) |
 | What changed, to process further | `diff left.json right.json --json` (see `references/output.md`) |
 | Turn left into right as a patch | `patch left.json right.json -o change.patch.json` |
+| Turn left into right as a JSON Merge Patch | `patch left.json right.json --merge -o change.json` |
 | Apply a patch to a file | `apply target.json change.patch.json -o target.json` |
 | Apply a JSON Merge Patch to a file | `apply target.json change.json --merge -o target.json` |
 | Would a patch apply? | `apply target.json change.patch.json --check` |
@@ -49,7 +50,7 @@ locations like `$.items[id=42]` or `$.tags[2→3]` and the `(source …)` line n
 
 | Command | `0` | `1` | `2` |
 | --- | --- | --- | --- |
-| `stats`, `diff`, `patch` | identical | different | error (missing file, invalid JSON, bad option) |
+| `stats`, `diff`, `patch` | identical | different | error (missing file, invalid JSON, bad option; `patch --merge`: a `null` it cannot set) |
 | `apply` | applied | patch does not fit this file (failed `test`, missing path); never with `--merge` | error (malformed patch, I/O) |
 
 Exit code `1` from `diff` is the normal answer "they differ", so don't report it as a failure or retry. In shell
@@ -121,7 +122,14 @@ member, and any other value, arrays included, replaces.
   supported, and `--merge` would replace those lists.
 - It cannot fail on a drifted file, so `--check` says nothing about the target. Compare the result with the target
   (`diff --changes`) to see what it changes.
-- `patch` does not write merge patches.
+
+`patch --merge` writes such a merge patch, as exact as a JSON Patch. Write one only when the user or the receiving API wants
+that format; otherwise prefer a JSON Patch, which can express every change and has `--test`.
+
+- It cannot set a member to `null`. If it would have to, it exits with `2`, writes nothing and names every such member.
+  Report that and offer `patch` without `--merge`; do not drop the `null`s to get past it unless the user agrees.
+- `--rules` and `--test` are errors with it. A changed array is in the patch as a whole.
+- Identical files give `{}`, or the document itself if it is not an object: check the exit code, not the text.
 
 Typical review-then-deploy flow:
 
