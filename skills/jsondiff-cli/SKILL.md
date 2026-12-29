@@ -1,6 +1,6 @@
 ---
 name: jsondiff-cli
-description: Compare two JSON files structurally and create or apply RFC 6902 JSON Patches or RFC 7396 JSON Merge Patches with the jsondiff-cli .NET tool. Use this skill whenever the user wants to know what changed between two JSON files (configs, appsettings, package.json, API responses, exported data, snapshots), wants a diff that ignores key order, array reordering, timestamps or float noise, wants a JSON Patch or JSON Merge Patch generated from two versions, wants to apply a JSON Patch or JSON Merge Patch to a file, or wants a CI step that fails when JSON drifts. Use it even if the user does not name jsondiff-cli, and prefer it over `diff`/`git diff` on JSON or ad-hoc scripts.
+description: Compare two JSON files structurally and create or apply RFC 6902 JSON Patches or RFC 7396 JSON Merge Patches with the jsondiff-cli .NET tool. Use this skill whenever the user wants to know what changed between two JSON files (configs, appsettings, package.json, API responses, exported data, snapshots), wants a diff that ignores key order, array reordering, timestamps or float noise, wants a JSON Patch or JSON Merge Patch generated from two versions, wants to apply a JSON Patch or JSON Merge Patch (`application/merge-patch+json`, `kubectl patch --type merge`) to a file, or wants a CI step that fails when JSON drifts. Use it even if the user does not name jsondiff-cli, and prefer it over `diff`/`git diff` on JSON or ad-hoc scripts.
 ---
 
 # jsondiff-cli
@@ -25,6 +25,11 @@ for one, because those change nothing outside the task.
 
 With `dnx`, options the `dnx` command knows itself (`--version`, `--help`, `--source`, …) are taken by `dnx`. Put `--`
 before them to reach the tool: `dotnet dnx jsondiff-cli -- --help`.
+
+`--merge` (JSON Merge Patches) needs version 0.13.0 or later. `Unrecognized command or argument '--merge'` means the tool
+is older: update it with `dotnet tool update jsondiff-cli` (in a repository this changes the pinned version, so say so) or,
+if it is installed globally, ask the user to run `dotnet tool update -g jsondiff-cli`. Do not drop `--merge` or merge by
+hand instead.
 
 `jsondiff-cli <command> --help` lists every option; this skill covers what the help does not say.
 
@@ -116,18 +121,22 @@ make the patch smaller (a reordered keyed element becomes one `move`). Identical
 member, and any other value, arrays included, replaces.
 
 - Use `--merge` only when the patch is known to be a merge patch: the user says so, it is for `kubectl patch --type merge`
-  or `application/merge-patch+json`. Never guess it or add it just to get past an error: every JSON value is a valid
-  merge patch, so a wrong file is applied without complaint. If unsure, ask.
+  or `application/merge-patch+json`. If unsure, ask. Every JSON value is a valid merge patch, so almost any wrong file is
+  applied without complaint; only a valid, non-empty JSON Patch is refused (exit code `2`).
+- Without `--merge`, an object as the patch is an error that suggests `--merge`. That only means the file is not a JSON
+  Patch, not that it is a merge patch, so don't add `--merge` just to get past it.
 - A Kubernetes strategic merge patch (the `kubectl patch` default) looks the same but merges some lists; it is not
   supported, and `--merge` would replace those lists.
-- It cannot fail on a drifted file, so `--check` says nothing about the target. Compare the result with the target
-  (`diff --changes`) to see what it changes.
+- It cannot fail on a drifted file, so `--check` says nothing about the target. To see what it changes, write the result
+  to another file and compare: `apply target.json change.json --merge -o preview.json`, then
+  `diff target.json preview.json --changes --no-rules`.
 
 `patch --merge` writes such a merge patch, as exact as a JSON Patch. Write one only when the user or the receiving API wants
 that format; otherwise prefer a JSON Patch, which can express every change and has `--test`.
 
-- It cannot set a member to `null`. If it would have to, it exits with `2`, writes nothing and names every such member.
-  Report that and offer `patch` without `--merge`; do not drop the `null`s to get past it unless the user agrees.
+- It cannot set an object member to `null` (a `null` in an array, or one already there on the left, is fine). If it would
+  have to, it exits with `2`, writes nothing and names every such member. Report that and offer `patch` without
+  `--merge`; do not drop the `null`s to get past it unless the user agrees.
 - `--rules` and `--test` are errors with it. A changed array is in the patch as a whole.
 - Identical files give `{}`, or the document itself if it is not an object: check the exit code, not the text.
 
