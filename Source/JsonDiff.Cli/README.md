@@ -19,7 +19,7 @@ dotnet new tool-manifest
 dotnet tool install jsondiff-cli
 ```
 
-and run `dotnet tool restore` after cloning, then `dotnet jsondiff-cli …`. With the .NET 10 SDK, `dnx jsondiff-cli …`
+and run `dotnet tool restore` after cloning, then `dotnet jsondiff-cli …`. With the .NET SDK 10 or later, `dnx jsondiff-cli …`
 runs it without installing; options that `dnx` has itself, such as `--version` and `--help`, need a `--` first:
 `dnx jsondiff-cli -- --help`.
 
