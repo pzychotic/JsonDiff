@@ -19,7 +19,7 @@ Check first: `jsondiff-cli --version`. If it is missing, pick by context:
 | A repository or CI should pin the version | `dotnet new tool-manifest` (only if there is no `dotnet-tools.json` in the repository root or `.config/`), then `dotnet tool install jsondiff-cli` | `dotnet jsondiff-cli <args>`; others run `dotnet tool restore` |
 | The user wants it on their machine | `dotnet tool install -g jsondiff-cli` | `jsondiff-cli <args>` |
 
-No .NET? `dotnet --version` fails or is below 10: tell the user to install the .NET 10 SDK (or runtime, for a global
+No .NET? `dotnet --version` fails or is below 10: tell the user to install the .NET SDK 10 or later (or runtime, for a global
 tool) rather than installing it unasked. Prefer `dnx` or a tool manifest over a global install unless the user asked
 for one, because those change nothing outside the task.
 

@@ -36,9 +36,9 @@ later.
 **App and CLI (Windows):** download `JsonDiff-win-x64.zip` from the
 [latest release](https://github.com/pzychotic/JsonDiff/releases/latest), extract it anywhere and run `JsonDiff.exe`.
 `jsondiff-cli.exe` is in the same folder; add the folder to `PATH` to use it from any shell. Needs the
-[.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
+[.NET Desktop Runtime](https://dotnet.microsoft.com/download/dotnet) 10 or later.
 
-**CLI as a dotnet tool (any OS):** needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+**CLI as a dotnet tool (any OS):** needs the [.NET SDK](https://dotnet.microsoft.com/download/dotnet) 10 or later.
 
 ```
 dotnet tool install -g jsondiff-cli
