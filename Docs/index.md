@@ -7,8 +7,9 @@ title: JsonDiff
 
 # JsonDiff
 
-[![GitHub License](https://badgen.net/github/license/pzychotic/JsonDiff)](https://github.com/pzychotic/JsonDiff/blob/main/LICENSE)
-[![GitHub Release](https://badgen.net/github/release/pzychotic/JsonDiff/stable)](https://github.com/pzychotic/JsonDiff/releases/latest)
+[![GitHub License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/pzychotic/JsonDiff/blob/main/LICENSE)
+[![GitHub Release](https://img.shields.io/github/v/release/pzychotic/JsonDiff?color=blue)](https://github.com/pzychotic/JsonDiff/releases/latest)
+[![NuGet Downloads](https://img.shields.io/nuget/dt/jsondiff-cli?logo=nuget&color=blue)](https://www.nuget.org/packages/jsondiff-cli)
 [![CI](https://github.com/pzychotic/JsonDiff/actions/workflows/ci.yml/badge.svg)](https://github.com/pzychotic/JsonDiff/actions/workflows/ci.yml)
 
 A JSON diff viewer.
