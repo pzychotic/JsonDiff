@@ -22,7 +22,9 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: |
+          10.0.x
+          11.0.x
 
     - name: Restore dependencies
       run: dotnet restore
@@ -32,6 +34,13 @@ jobs:
 
     - name: Test
       run: dotnet test --no-build --configuration Release --verbosity normal
+
+    # The app and the CLI may run on a newer major .NET (see RollForward in Source/Directory.Build.props), so run
+    # the same build on .NET 11 too.
+    - name: Test on .NET 11
+      run: dotnet test --no-build --configuration Release --verbosity normal
+      env:
+        DOTNET_ROLL_FORWARD: LatestMajor
 
   # The diff engine and the CLI run on every OS the dotnet tool supports; the WPF app builds only on Windows.
   core-tests:
@@ -49,10 +58,18 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: |
+          10.0.x
+          11.0.x
 
     - name: Test
       run: dotnet test Tests/JsonDiff.Core.Tests/JsonDiff.Core.Tests.csproj --configuration Release --verbosity normal
+
+    # Same build on .NET 11, as in the Windows job.
+    - name: Test on .NET 11
+      run: dotnet test Tests/JsonDiff.Core.Tests/JsonDiff.Core.Tests.csproj --no-build --configuration Release --verbosity normal
+      env:
+        DOTNET_ROLL_FORWARD: LatestMajor
 
   # The library and the CLI are marked trimmable and AOT-compatible; a native AOT publish of the CLI proves it, as
   # it also runs the trim analysis over the referenced packages. Any warning fails the job.
